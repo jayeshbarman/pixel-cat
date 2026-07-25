@@ -32,6 +32,8 @@ export class CaretTracker {
 
   _onEvent(event) {
     try {
+      if (!this._sourceIsFocused(event.source))
+        return;
       const now = GLib.get_monotonic_time() / 1000;
       if (event.type.startsWith('object:text-changed:insert')) {
         this._typed = true;
@@ -43,6 +45,23 @@ export class CaretTracker {
         this._updateCaret(event.source);
     } catch (e) {
       // A misbehaving app must never break the shell.
+    }
+  }
+
+  // Only the focused app's typing should attract the cat. Sandboxed apps can
+  // report unusable pids, so when in doubt we accept the event (spec fallback).
+  _sourceIsFocused(source) {
+    try {
+      const win = global.display.focus_window;
+      if (!win)
+        return false;
+      const pid = source.get_process_id();
+      const winPid = win.get_pid();
+      if (pid <= 0 || winPid <= 0)
+        return true;
+      return pid === winPid;
+    } catch (e) {
+      return true;
     }
   }
 

@@ -19,7 +19,7 @@ export class CatActor {
     this._actor.set_content_scaling_filters(
       Clutter.ScalingFilter.NEAREST, Clutter.ScalingFilter.NEAREST);
     // Top chrome: above all windows incl. fullscreen. Click-through is provided
-    // by reactive: false (line 15). trackFullscreen defaults to false, so the
+    // by reactive: false. trackFullscreen defaults to false, so the
     // cat stays visible over fullscreen windows.
     Main.layoutManager.addTopChrome(this._actor, {affectsStruts: false});
   }

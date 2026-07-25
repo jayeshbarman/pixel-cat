@@ -10,7 +10,11 @@ export default class PixelCatExtension extends Extension {
     this._actor = new CatActor(this.path, 2);
     this._tracker = new CaretTracker();
     this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
-      this._onTick();
+      try {
+        this._onTick();
+      } catch (e) {
+        console.warn(`[pixel-cat] tick failed: ${e}`);
+      }
       return GLib.SOURCE_CONTINUE;
     });
   }
