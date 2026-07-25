@@ -82,3 +82,43 @@ test('last input wins: typing during a chase redirects the cat', () => {
   for (let i = 0; i < 2; i++) tick(cat, typing);
   assert.equal(cat.state, 'SW', 'now heads for the caret instead');
 });
+
+import {SCRATCH_START, YAWN_START, SLEEP_START, WANDER_MIN_IDLE}
+  from '../pixel-cat@jayesh/core/stateMachine.js';
+
+test('idle cat scratches, yawns, then sleeps', () => {
+  const cat = createCat(1000, 1000);
+  const still = baseInputs();
+  for (let i = 0; i <= SCRATCH_START; i++) tick(cat, still);
+  assert.equal(cat.state, 'scratch');
+  while (cat.idleTicks <= YAWN_START) tick(cat, still);
+  assert.equal(cat.state, 'yawn');
+  while (cat.idleTicks <= SLEEP_START) tick(cat, still);
+  assert.equal(cat.state, 'sleep');
+});
+
+test('a sleeping cat wakes when the cursor moves', () => {
+  const cat = createCat(1000, 1000);
+  const still = baseInputs();
+  while (cat.idleTicks <= SLEEP_START) tick(cat, still);
+  assert.equal(cat.state, 'sleep');
+  tick(cat, baseInputs({cursor: {x: 900, y: 500}}));
+  assert.equal(cat.state, 'alert');
+});
+
+test('a long-idle cat eventually wanders somewhere on screen, then sits', () => {
+  const cat = createCat(1000, 1000);
+  const still = baseInputs();
+  let wandered = false;
+  for (let i = 0; i < WANDER_MIN_IDLE + 5000; i++) {
+    tick(cat, still);
+    if (cat.wanderTarget) { wandered = true; break; }
+  }
+  assert.ok(wandered, 'picked a wander target');
+  const target = {...cat.wanderTarget};
+  assert.ok(target.x >= 32 && target.x <= 968 && target.y >= 32 && target.y <= 968,
+    'target is on screen');
+  for (let i = 0; i < 200 && cat.wanderTarget; i++) tick(cat, still);
+  assert.equal(cat.wanderTarget, null, 'arrived');
+  assert.equal(cat.state, 'sit');
+});

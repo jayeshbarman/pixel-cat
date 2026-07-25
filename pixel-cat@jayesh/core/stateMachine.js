@@ -93,6 +93,7 @@ export function tick(cat, inputs) {
 
   // 1. Typing wins while active and the keyboard was the last thing touched.
   if (cat.typeCooldown > 0 && cat.caretTarget && cat.lastInput === 'keyboard') {
+    cat.wanderTarget = null;
     if (dist(cat, cat.caretTarget) > CATCH_RADIUS) runToward(cat, cat.caretTarget, inputs.screen);
     else setAnim(cat, 'pawTap');
     return cat;
@@ -100,11 +101,37 @@ export function tick(cat, inputs) {
 
   // 2. Chase the mouse.
   if (cat.lastInput === 'mouse' && dist(cat, c) > CATCH_RADIUS) {
+    cat.wanderTarget = null;
     runToward(cat, c, inputs.screen);
     return cat;
   }
 
-  // 3. Idle (expanded in Task 5).
-  setAnim(cat, 'sit');
+  // 3. Wander in progress.
+  if (cat.wanderTarget) {
+    if (dist(cat, cat.wanderTarget) <= SPEED) {
+      cat.wanderTarget = null;
+      cat.idleTicks = SCRATCH_END;   // sit a while before dozing off again
+      setAnim(cat, 'sit');
+    } else {
+      runToward(cat, cat.wanderTarget, inputs.screen);
+    }
+    return cat;
+  }
+
+  // 4. Maybe start wandering.
+  if (cat.idleTicks >= WANDER_MIN_IDLE && rand(cat) < WANDER_CHANCE) {
+    cat.wanderTarget = {
+      x: 32 + rand(cat) * (inputs.screen.width - 64),
+      y: 32 + rand(cat) * (inputs.screen.height - 64),
+    };
+    setAnim(cat, 'alert');
+    return cat;
+  }
+
+  // 5. Idle ladder: sit → scratch → sit → yawn → sleep.
+  if (cat.idleTicks >= SLEEP_START) setAnim(cat, 'sleep');
+  else if (cat.idleTicks >= YAWN_START) setAnim(cat, 'yawn');
+  else if (cat.idleTicks >= SCRATCH_START && cat.idleTicks < SCRATCH_END) setAnim(cat, 'scratch');
+  else setAnim(cat, 'sit');
   return cat;
 }
