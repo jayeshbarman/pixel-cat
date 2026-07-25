@@ -115,3 +115,19 @@ tests/
   core.test.js             # node-runnable unit tests for the core
 docs/superpowers/specs/    # this spec
 ```
+
+## Errata (post-implementation, 2026-07-26)
+
+Implementation deviations, all deliberate: SPEED is 16 px/tick (classic oneko
+default) rather than "~2.5 px × scale"; a single 48 px radius serves as both
+trigger and catch distance; the sprite sheet ships as the original `oneko.gif`
+(GdkPixbuf loads GIFs) rather than PNG; there is no separate `cursorTracker.js`
+— `global.get_pointer()` is one line in `extension.js`; the core tick inputs
+are `{cursor, caret, typing, screen}` (no `now` field; the screen size rides
+along each tick so monitor changes are handled). The "groom" idle animation is
+realized with the sheet's scratch-self frames, as the classic sheet has no
+separate groom pose. GNOME 50 API notes: chrome params are only
+`{trackFullscreen, affectsStruts}` (click-through comes from `reactive:
+false`), and sprite frames use `St.ImageContent`, not the removed
+`Clutter.Image`. Typing events from apps other than the focused window are
+ignored (pid match, accepting events when pids are unavailable).
