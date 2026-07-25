@@ -79,17 +79,32 @@ export function tick(cat, inputs) {
   const cursorMoved = cat.lastCursor !== null &&
     (Math.abs(c.x - cat.lastCursor.x) > 2 || Math.abs(c.y - cat.lastCursor.y) > 2);
   cat.lastCursor = {x: c.x, y: c.y};
+
+  if (inputs.typing && inputs.caret) {
+    cat.typeCooldown = TYPING_TIMEOUT;
+    cat.caretTarget = {x: inputs.caret.x, y: inputs.caret.y};
+    cat.lastInput = 'keyboard';
+  } else if (cat.typeCooldown > 0) {
+    cat.typeCooldown--;
+  }
   if (cursorMoved) cat.lastInput = 'mouse';
 
-  cat.idleTicks = cursorMoved ? 0 : cat.idleTicks + 1;
+  cat.idleTicks = (inputs.typing || cursorMoved) ? 0 : cat.idleTicks + 1;
 
-  // Chase the mouse.
+  // 1. Typing wins while active and the keyboard was the last thing touched.
+  if (cat.typeCooldown > 0 && cat.caretTarget && cat.lastInput === 'keyboard') {
+    if (dist(cat, cat.caretTarget) > CATCH_RADIUS) runToward(cat, cat.caretTarget, inputs.screen);
+    else setAnim(cat, 'pawTap');
+    return cat;
+  }
+
+  // 2. Chase the mouse.
   if (cat.lastInput === 'mouse' && dist(cat, c) > CATCH_RADIUS) {
     runToward(cat, c, inputs.screen);
     return cat;
   }
 
-  // Idle (expanded in Tasks 4 and 5).
+  // 3. Idle (expanded in Task 5).
   setAnim(cat, 'sit');
   return cat;
 }
