@@ -35,7 +35,7 @@ and returns `{x, y, frame}` for the renderer. This interface is the porting cont
 - `extension.js` — lifecycle: `enable()` builds everything, `disable()` tears everything down (actor removed, every timer stopped, every signal disconnected — required for extensions.gnome.org review and clean toggling).
 - `cat.js` — the on-screen actor. One 32×32 sprite scaled 2× (64×64 on screen), added to the shell's top chrome layer so it renders above all windows including fullscreen, and is input-transparent (never steals clicks). Renders by swapping the visible frame each animation tick.
 - `cursorTracker.js` — reads `global.get_pointer()` on the 10 Hz tick. Inside the compositor this works everywhere on Wayland.
-- `caretTracker.js` — typing detection and caret location via the accessibility bus (AT-SPI, `imports.gi.Atspi`). Listens for `object:text-changed:insert` and `object:text-caret-moved` events.
+- `caretTracker.js` — typing detection and caret location via the accessibility bus (AT-SPI, `import Atspi from 'gi://Atspi'`). Listens for `object:text-changed:insert` and `object:text-caret-moved` events.
 
 ## Behavior (state machine)
 
