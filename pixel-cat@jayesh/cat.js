@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GdkPixbuf from 'gi://GdkPixbuf';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {SHEET} from './core/sprites.js';
 
@@ -25,21 +26,23 @@ export class CatActor {
 
   setFrame(col, row) {
     const key = `${col},${row}`;
-    let image = this._frames.get(key);
-    if (!image) {
+    let content = this._frames.get(key);
+    if (!content) {
       // .copy() detaches the subpixbuf from the sheet's pixel buffer.
       const px = this._sheet
         .new_subpixbuf(col * SHEET.frame, row * SHEET.frame, SHEET.frame, SHEET.frame)
         .copy();
-      image = new Clutter.Image();
-      image.set_data(
-        px.get_pixels(),
+      const coglContext = global.stage.context.get_backend().get_cogl_context();
+      content = St.ImageContent.new_with_preferred_size(px.get_width(), px.get_height());
+      content.set_bytes(
+        coglContext,
+        px.read_pixel_bytes(),
         px.get_has_alpha() ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888,
         px.get_width(), px.get_height(), px.get_rowstride());
-      this._frames.set(key, image);
+      this._frames.set(key, content);
     }
-    if (this._actor.get_content() !== image)
-      this._actor.set_content(image);
+    if (this._actor.get_content() !== content)
+      this._actor.set_content(content);
   }
 
   setPosition(x, y) {
