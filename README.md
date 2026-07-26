@@ -1,9 +1,12 @@
 # Pixel Cat
 
 A classic Neko pixel cat for the modern Ubuntu desktop (GNOME Shell 50,
-Wayland). It chases your cursor anywhere on screen, runs to wherever you
-type and taps its paws, and when you leave it alone it grooms, yawns,
-wanders, and sleeps.
+Wayland). It chases your cursor anywhere on the desktop; when you type, it
+runs once to the blank space just ahead of your caret, plants itself there,
+and taps its paws in rhythm with your actual keystrokes. Left alone it lives
+the classic oneko idle life: random naps (~19 s), self-scratching, scratching
+at the screen edges, and the occasional stroll. It never walks onto the top
+bar or the dock — all movement is confined to the desktop work area.
 
 ## Install
 
@@ -27,12 +30,16 @@ Extensions app.
 ## Porting (Windows/macOS)
 
 Everything under `pixel-cat@jayesh/core/` is pure JavaScript with no GNOME
-imports — the cat's entire brain. A port only needs to supply, every 100 ms,
-`{cursor: {x,y}, caret: {x,y}|null, typing: bool, screen: {width,height}}`
-to `tick()`, and draw the returned `{x, y, frame}` in a transparent
-click-through always-on-top window (Electron/Tauri can do this on both
-Windows and macOS; cursor from the OS API, caret from UI Automation /
-the macOS Accessibility API). Never add a `gi://` import under `core/`.
+imports — the cat's entire brain. A port supplies, every 100 ms,
+`{cursor: {x,y}, caret: anchor|null, typing: bool, screen: {x,y,width,height}}`
+to `tick()` (screen = the work area: desktop minus taskbars), and draws the
+returned `{x, y, frame}` in a transparent click-through always-on-top window
+(Electron/Tauri can do this on both Windows and macOS; cursor from the OS
+API, caret from UI Automation / the macOS Accessibility API). The typing
+anchor comes from `core/anchor.js`: feed `chooseTypingAnchor(prev, caret,
+workArea)` a caret shaped `{x, y, height, win: {x,y,width,height}}` (line-top
+coordinates plus the focused window frame). Never add a `gi://` import under
+`core/`.
 
 ## Credits
 

@@ -1,57 +1,42 @@
-# Next Steps: Real-Session Testing
+# Next Steps: Verify v2 ("friendly" update)
 
-**Good news:** The extension is already installed via symlink and enabled in GNOME settings. Typing detection (accessibility) has been switched on. All you need to do is complete setup and test.
+**Setup is already done** — the extension is installed and enabled, typing
+detection is on. To load the new version: **log out and log back in**
+(Wayland cannot hot-reload extension code).
 
-## Setup (one-time)
+Remove any time: `gnome-extensions disable pixel-cat@jayesh` (or the
+Extensions app). Debug logs: `journalctl -f /usr/bin/gnome-shell`.
 
-1. **Log out and log back in.** Wayland cannot hot-load GNOME Shell extensions—you must restart your session. After logging back in, the cat should appear.
+## What changed in v2
 
-2. If the cat doesn't appear, enable it manually:
-   ```bash
-   gnome-extensions enable pixel-cat@jayesh
-   ```
+- Idle life is now the same as the reel cat (oneko.js): random naps,
+  self-scratching, wall-scratching at screen edges, startled pause on waking.
+- Typing: the cat sits in ONE spot just ahead of your caret (in the blank
+  space you haven't typed into yet) and taps its paws only while keys are
+  actually going down.
+- The cat can no longer enter the top bar or the dock.
 
-3. (Optional) To **remove** the extension later, run:
-   ```bash
-   gnome-extensions disable pixel-cat@jayesh
-   ```
-   Or use the Extensions app in GNOME Settings.
+## Test checklist
 
-4. **Debug logs** are available via:
-   ```bash
-   journalctl -f /usr/bin/gnome-shell
-   ```
+- [ ] **1. Chase** — move the mouse; a long-idle cat startles ("!!" pose for
+  about half a second), then dashes, catches the cursor, sits.
+- [ ] **2. Typing spot** — type a sentence in Text Editor: the cat runs to a
+  point ~90 px ahead of your caret ON the same line and sits there; your
+  words stay fully visible; when the words get close it hops ahead.
+- [ ] **3. Typing mimicry** — type in bursts: paws tap exactly while you
+  type, freeze the instant you pause, resume when you resume.
+- [ ] **4. End of line** — type to the right edge of the window: the cat
+  switches to hovering just above the caret instead.
+- [ ] **5. Taskbar/dock exclusion** — drag the cursor into the top bar and
+  along the dock: the cat presses against the work-area edge but never
+  enters either.
+- [ ] **6. Naps & antics** — leave it alone a few minutes: expect at least
+  one nap (tired pose → curled-up sleep ~19 s) and some scratching; park the
+  cursor so the cat sits near a screen edge and idle — eventually it
+  scratches the "wall".
+- [ ] **7. Last input wins** — move the mouse right after typing (cat
+  chases), then type again mid-chase (cat diverts to the typing spot).
+- [ ] **8. Disable/re-enable** — cat vanishes cleanly, journal shows no
+  pixel-cat errors, re-enable brings it back.
 
-## Test Checklist
-
-Walk through these 8 tests to verify the cat works as expected. Log or record any failures; do not mark complete with open issues.
-
-- [ ] **1. Cursor chase across full screen**
-  Cat chases the cursor across the whole screen and over every window. When you catch it, it sits → grooms → yawns → sleeps.
-
-- [ ] **2. Typing in GNOME Text Editor**
-  Open Text Editor, start typing. Cat runs to the caret and paw-taps. After you stop typing, it stops within 2 seconds.
-
-- [ ] **3. Typing in Firefox**
-  Click the URL bar or a text field in Firefox and type. Cat runs to the caret (or at worst, to the window if caret detection fails gracefully per fallback spec).
-
-- [ ] **4. Typing in terminal**
-  Open a terminal and type a command. Cat reacts; exact caret tracking is optional per fallback spec, but it should at least run to the window.
-
-- [ ] **5. Idle wandering**
-  Leave the cat alone for 1–2 minutes without moving the cursor or typing. It should wander somewhere and settle (groom, yawn, sleep).
-
-- [ ] **6. Chase resumes after typing**
-  While idle or after typing, move the mouse. Chase resumes immediately; last input (cursor or caret) wins.
-
-- [ ] **7. Disable and re-enable**
-  Run `gnome-extensions disable pixel-cat@jayesh`. Cat vanishes. Check `journalctl -f /usr/bin/gnome-shell` for any errors (should be none). Re-enable and cat reappears.
-
-- [ ] **8. Fullscreen video overlay**
-  Play a video in fullscreen (e.g., in Firefox or VLC). Cat remains visible on top of the video.
-
-## If you find issues
-
-Record them as new tasks in the project. Do not consider this step complete if any checklist items fail.
-
-Good luck!
+If anything fails, note exactly what you did and what the cat did instead.
