@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCat, tick, CATCH_RADIUS} from '../pixel-cat@jayesh/core/stateMachine.js';
+import {
+  createCat, tick, CATCH_RADIUS, TYPING_TIMEOUT,
+  NAP_TIRED_TICKS, WANDER_MIN_IDLE,
+} from '../pixel-cat@jayesh/core/stateMachine.js';
+
+const WA = {x: 0, y: 0, width: 1000, height: 1000};
 
 export function baseInputs(over = {}) {
   return {
     cursor: {x: 500, y: 500},
     caret: null,
     typing: false,
-    screen: {width: 1000, height: 1000},
+    screen: WA,
     ...over,
   };
 }
@@ -16,119 +21,170 @@ function distTo(cat, p) {
   return Math.hypot(p.x - cat.x, p.y - cat.y);
 }
 
-test('cat starts sitting at screen center', () => {
-  const cat = createCat(1000, 1000);
+test('cat starts sitting at the work-area center', () => {
+  const cat = createCat(WA);
   assert.equal(cat.x, 500);
   assert.equal(cat.y, 500);
   assert.equal(cat.state, 'sit');
 });
 
-test('cat is startled, then runs toward a moving cursor and catches it', () => {
-  const cat = createCat(1000, 1000);
-  tick(cat, baseInputs());                       // baseline tick, no movement yet
+test('long-idle cat startles for several ticks, then chases and catches', () => {
+  const cat = createCat(WA);
+  for (let i = 0; i < 10; i++) tick(cat, baseInputs());   // idleTicks -> 10
   const far = baseInputs({cursor: {x: 900, y: 500}});
+  for (let i = 0; i < 6; i++) {                            // min(10,7)-1 = 6 alert ticks
+    tick(cat, far);
+    assert.equal(cat.state, 'alert', `alert countdown tick ${i}`);
+  }
   tick(cat, far);
-  assert.equal(cat.state, 'alert');              // one startled frame first
-  tick(cat, far);
-  assert.equal(cat.state, 'E');                  // then runs east
-  const xBefore = cat.x;
-  tick(cat, far);
-  assert.ok(cat.x > xBefore, 'moves toward cursor');
+  assert.equal(cat.state, 'E', 'dashes east after the startled pause');
   for (let i = 0; i < 40; i++) tick(cat, far);
   assert.ok(distTo(cat, far.cursor) <= CATCH_RADIUS, 'caught the cursor');
-  assert.equal(cat.state, 'sit');                // sits once caught
+  assert.equal(cat.state, 'sit');
 });
 
 test('cat does not chase before the cursor ever moves', () => {
-  const cat = createCat(1000, 1000);
+  const cat = createCat(WA);
   for (let i = 0; i < 10; i++) tick(cat, baseInputs({cursor: {x: 900, y: 900}}));
   assert.equal(cat.x, 500, 'stays put — cursor never moved between ticks');
 });
 
-import {TYPING_TIMEOUT} from '../pixel-cat@jayesh/core/stateMachine.js';
-
-test('typing pulls the cat to the caret, where it paw-taps, then sits', () => {
-  const cat = createCat(1000, 1000);
+test('typing sends the cat to the anchor where it lands exactly', () => {
+  const cat = createCat(WA);
   tick(cat, baseInputs());
   const typing = baseInputs({typing: true, caret: {x: 100, y: 100}});
   for (let i = 0; i < 60; i++) tick(cat, typing);
-  assert.ok(Math.hypot(100 - cat.x, 100 - cat.y) <= CATCH_RADIUS, 'reached the caret');
   assert.equal(cat.state, 'pawTap');
-  const quiet = baseInputs();
-  for (let i = 0; i < TYPING_TIMEOUT + 1; i++) tick(cat, quiet);
-  assert.equal(cat.state, 'sit', 'settles down 2 s after the last keystroke');
+  assert.equal(Math.round(cat.x), 100, 'x lands exactly on the anchor');
+  assert.equal(Math.round(cat.y), 100, 'y lands exactly on the anchor');
+});
+
+test('planted cat mimics typing: paws tap only on keystroke ticks', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  const typing = baseInputs({typing: true, caret: {x: 100, y: 100}});
+  for (let i = 0; i < 60; i++) tick(cat, typing);
+  assert.equal(cat.state, 'pawTap');
+  const pause = baseInputs({typing: false, caret: {x: 100, y: 100}});
+  tick(cat, pause);
+  assert.equal(cat.state, 'sit', 'paws up between keystrokes');
+  assert.equal(Math.round(cat.x), 100, 'still planted');
+  tick(cat, typing);
+  assert.equal(cat.state, 'pawTap', 'taps again on the next keystroke');
+  for (let i = 0; i <= TYPING_TIMEOUT; i++) tick(cat, pause);
+  assert.equal(cat.typeCooldown, 0, 'session over');
+  assert.equal(cat.state, 'sit');
 });
 
 test('last input wins: mouse movement after typing resumes the chase', () => {
-  const cat = createCat(1000, 1000);
+  const cat = createCat(WA);
   tick(cat, baseInputs());
   const typing = baseInputs({typing: true, caret: {x: 100, y: 100}});
   for (let i = 0; i < 60; i++) tick(cat, typing);
   assert.equal(cat.state, 'pawTap');
   const mouse = baseInputs({cursor: {x: 800, y: 800}});
   tick(cat, mouse);
-  assert.equal(cat.state, 'alert', 'startled by the mouse even mid-typing-cooldown');
+  assert.equal(cat.state, 'alert', 'startled frame before the dash');
   tick(cat, mouse);
   assert.equal(cat.state, 'SE', 'chases the mouse');
 });
 
 test('last input wins: typing during a chase redirects the cat', () => {
-  const cat = createCat(1000, 1000);
+  const cat = createCat(WA);
   tick(cat, baseInputs());
   const mouse = baseInputs({cursor: {x: 900, y: 500}});
   for (let i = 0; i < 5; i++) tick(cat, mouse);
   assert.equal(cat.state, 'E');
   const typing = baseInputs({cursor: {x: 900, y: 500}, typing: true, caret: {x: 100, y: 900}});
-  for (let i = 0; i < 2; i++) tick(cat, typing);
-  assert.equal(cat.state, 'SW', 'now heads for the caret instead');
+  tick(cat, typing);
+  assert.equal(cat.state, 'SW', 'now heads for the anchor instead');
 });
 
-import {SCRATCH_START, YAWN_START, SLEEP_START, WANDER_MIN_IDLE}
-  from '../pixel-cat@jayesh/core/stateMachine.js';
-
-test('idle cat scratches, yawns, then sleeps', () => {
-  const cat = createCat(1000, 1000);
+test('idle cat eventually takes a nap: tired pose, long sleep, wakes to sit', () => {
+  const cat = createCat(WA);
   const still = baseInputs();
-  for (let i = 0; i <= SCRATCH_START; i++) tick(cat, still);
-  assert.equal(cat.state, 'scratch');
-  while (cat.idleTicks <= YAWN_START) tick(cat, still);
-  assert.equal(cat.state, 'yawn');
-  while (cat.idleTicks <= SLEEP_START) tick(cat, still);
-  assert.equal(cat.state, 'sleep');
+  let found = false;
+  for (let i = 0; i < 30000; i++) {
+    tick(cat, still);
+    if (cat.idleAnim === 'sleep') { found = true; break; }
+  }
+  assert.ok(found, 'a nap eventually starts');
+  assert.equal(cat.state, 'yawn', 'tired pose first');
+  for (let i = 0; i < NAP_TIRED_TICKS; i++) tick(cat, still);
+  assert.equal(cat.state, 'sleep', 'then curls up');
+  let woke = false;
+  for (let i = 0; i < 250 && !woke; i++) {
+    tick(cat, still);
+    if (cat.idleAnim === null) woke = true;
+  }
+  assert.ok(woke, 'nap ends on its own (~19 s)');
 });
 
-test('a sleeping cat wakes when the cursor moves', () => {
-  const cat = createCat(1000, 1000);
+test('a napping cat startles awake when the cursor moves away', () => {
+  const cat = createCat(WA);
   const still = baseInputs();
-  while (cat.idleTicks <= SLEEP_START) tick(cat, still);
-  assert.equal(cat.state, 'sleep');
+  for (let i = 0; i < 30000; i++) {
+    tick(cat, still);
+    if (cat.idleAnim === 'sleep') break;
+  }
+  assert.equal(cat.idleAnim, 'sleep');
   tick(cat, baseInputs({cursor: {x: 900, y: 500}}));
   assert.equal(cat.state, 'alert');
+  assert.equal(cat.idleAnim, null);
 });
 
-test('a long-idle cat eventually wanders somewhere on screen, then sits', () => {
-  const cat = createCat(1000, 1000);
+test('idling near the left wall eventually scratches the wall', () => {
+  const cat = createCat(WA);
   const still = baseInputs();
+  let found = false;
+  for (let i = 0; i < 60000; i++) {
+    cat.x = 40;                    // pin the cat beside the west wall
+    cat.y = 500;
+    cat.wanderTarget = null;
+    tick(cat, still);
+    if (cat.idleAnim === 'scratchWallW') { found = true; break; }
+  }
+  assert.ok(found, 'wall scratch joins the antic lottery near an edge');
+  assert.equal(cat.state, 'scratchWallW');
+});
+
+test('long-idle cat wanders inside the work area, then sits', () => {
+  const wa = {x: 100, y: 50, width: 800, height: 600};
+  const cat = createCat(wa);
+  const still = baseInputs({cursor: {x: 500, y: 350}, screen: wa});
   let wandered = false;
-  for (let i = 0; i < WANDER_MIN_IDLE + 5000; i++) {
+  for (let i = 0; i < WANDER_MIN_IDLE + 8000; i++) {
     tick(cat, still);
     if (cat.wanderTarget) { wandered = true; break; }
   }
   assert.ok(wandered, 'picked a wander target');
-  const target = {...cat.wanderTarget};
-  assert.ok(target.x >= 32 && target.x <= 968 && target.y >= 32 && target.y <= 968,
-    'target is on screen');
+  const t = {...cat.wanderTarget};
+  assert.ok(t.x >= 132 && t.x <= 868, 'target x inside work area');
+  assert.ok(t.y >= 82 && t.y <= 618, 'target y inside work area');
   for (let i = 0; i < 200 && cat.wanderTarget; i++) tick(cat, still);
   assert.equal(cat.wanderTarget, null, 'arrived');
   assert.equal(cat.state, 'sit');
 });
 
-test('typing cat settles exactly on the caret target, not just nearby', () => {
-  const cat = createCat(1000, 1000);
-  tick(cat, baseInputs());
-  const typing = baseInputs({typing: true, caret: {x: 100, y: 100}});
-  for (let i = 0; i < 60; i++) tick(cat, typing);
-  assert.equal(cat.state, 'pawTap');
-  assert.equal(Math.round(cat.x), 100, 'x lands exactly on the target');
-  assert.equal(Math.round(cat.y), 100, 'y lands exactly on the target');
+test('cat is confined to the work area even when the cursor leaves it', () => {
+  const wa = {x: 100, y: 50, width: 800, height: 600};
+  const cat = createCat(wa);
+  tick(cat, baseInputs({cursor: {x: 500, y: 350}, screen: wa}));
+  const outside = baseInputs({cursor: {x: 5, y: 5}, screen: wa});  // in the "top bar"
+  for (let i = 0; i < 100; i++) {
+    tick(cat, outside);
+    assert.ok(cat.x >= 132 && cat.x <= 868, `x clamped (tick ${i}: ${cat.x})`);
+    assert.ok(cat.y >= 82 && cat.y <= 618, `y clamped (tick ${i}: ${cat.y})`);
+  }
+});
+
+test('typing anchor is also clamped to the work area', () => {
+  const wa = {x: 100, y: 50, width: 800, height: 600};
+  const cat = createCat(wa);
+  tick(cat, baseInputs({cursor: {x: 500, y: 350}, screen: wa}));
+  const typing = baseInputs({cursor: {x: 500, y: 350}, screen: wa,
+    typing: true, caret: {x: 10, y: 10}});           // anchor inside the panel
+  for (let i = 0; i < 80; i++) tick(cat, typing);
+  assert.equal(cat.x, 132, 'settled on the clamped x');
+  assert.equal(cat.y, 82, 'settled on the clamped y');
 });

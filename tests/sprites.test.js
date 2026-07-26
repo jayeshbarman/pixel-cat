@@ -19,6 +19,7 @@ test('there are 8 run directions with 2 frames each', () => {
 });
 
 test('required behavior animations exist', () => {
-  for (const name of ['sit', 'alert', 'scratch', 'pawTap', 'yawn', 'sleep'])
+  for (const name of ['sit', 'alert', 'scratch', 'pawTap', 'yawn', 'sleep',
+    'scratchWallN', 'scratchWallS', 'scratchWallE', 'scratchWallW'])
     assert.ok(ANIMATIONS[name], name);
 });

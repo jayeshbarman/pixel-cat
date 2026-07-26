@@ -65,6 +65,9 @@ export class CaretTracker {
     }
   }
 
+  // Reports {x, y, height, win} — x/y is the caret's line-top in global
+  // coordinates, height the line height, win the focused window's frame.
+  // The anchor module (core/anchor.js) turns this into the cat's spot.
   _updateCaret(source) {
     const win = global.display.focus_window;
     if (!win) {
@@ -72,6 +75,7 @@ export class CaretTracker {
       return;
     }
     const f = win.get_frame_rect();
+    const winRect = {x: f.x, y: f.y, width: f.width, height: f.height};
     let pos = null;
     try {
       const text = source.get_text_iface();
@@ -83,13 +87,20 @@ export class CaretTracker {
         const inWindow = rect.x >= 0 && rect.y >= 0 &&
           rect.x <= f.width && rect.y <= f.height &&
           !(rect.x === 0 && rect.y === 0);
-        if (inWindow)
-          pos = {x: f.x + rect.x, y: f.y + rect.y};  // top of the caret's line
+        if (inWindow) {
+          pos = {
+            x: f.x + rect.x,
+            y: f.y + rect.y,
+            height: rect.height || 20,
+            win: winRect,
+          };
+        }
       }
     } catch (e) {
       // fall through to the window-center fallback
     }
-    this._caret = pos ?? {x: f.x + f.width / 2, y: f.y + f.height / 2};
+    this._caret = pos ??
+      {x: f.x + f.width / 2, y: f.y + f.height / 2, height: 20, win: winRect};
   }
 
   destroy() {
