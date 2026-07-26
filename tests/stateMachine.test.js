@@ -122,3 +122,13 @@ test('a long-idle cat eventually wanders somewhere on screen, then sits', () => 
   assert.equal(cat.wanderTarget, null, 'arrived');
   assert.equal(cat.state, 'sit');
 });
+
+test('typing cat settles exactly on the caret target, not just nearby', () => {
+  const cat = createCat(1000, 1000);
+  tick(cat, baseInputs());
+  const typing = baseInputs({typing: true, caret: {x: 100, y: 100}});
+  for (let i = 0; i < 60; i++) tick(cat, typing);
+  assert.equal(cat.state, 'pawTap');
+  assert.equal(Math.round(cat.x), 100, 'x lands exactly on the target');
+  assert.equal(Math.round(cat.y), 100, 'y lands exactly on the target');
+});

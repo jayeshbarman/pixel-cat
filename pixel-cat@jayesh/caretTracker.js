@@ -84,7 +84,7 @@ export class CaretTracker {
           rect.x <= f.width && rect.y <= f.height &&
           !(rect.x === 0 && rect.y === 0);
         if (inWindow)
-          pos = {x: f.x + rect.x, y: f.y + rect.y + rect.height};
+          pos = {x: f.x + rect.x, y: f.y + rect.y};  // top of the caret's line
       }
     } catch (e) {
       // fall through to the window-center fallback

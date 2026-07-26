@@ -94,8 +94,17 @@ export function tick(cat, inputs) {
   // 1. Typing wins while active and the keyboard was the last thing touched.
   if (cat.typeCooldown > 0 && cat.caretTarget && cat.lastInput === 'keyboard') {
     cat.wanderTarget = null;
-    if (dist(cat, cat.caretTarget) > CATCH_RADIUS) runToward(cat, cat.caretTarget, inputs.screen);
-    else setAnim(cat, 'pawTap');
+    if (dist(cat, cat.caretTarget) > SPEED) {
+      runToward(cat, cat.caretTarget, inputs.screen);
+    } else {
+      // Land exactly on the target: it is offset above the text line, and
+      // stopping merely "close" (as the mouse chase does) could leave the
+      // cat sitting on the words being typed.
+      cat.x = cat.caretTarget.x;
+      cat.y = cat.caretTarget.y;
+      clampToScreen(cat, inputs.screen);
+      setAnim(cat, 'pawTap');
+    }
     return cat;
   }
 
