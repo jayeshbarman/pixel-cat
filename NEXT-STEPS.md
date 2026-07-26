@@ -20,9 +20,11 @@ Extensions app). Debug logs: `journalctl -f /usr/bin/gnome-shell`.
 
 - [ ] **1. Chase** — move the mouse; a long-idle cat startles ("!!" pose for
   about half a second), then dashes, catches the cursor, sits.
-- [ ] **2. Typing spot** — type a sentence in Text Editor: the cat runs to a
-  point ~90 px ahead of your caret ON the same line and sits there; your
-  words stay fully visible; when the words get close it hops ahead.
+- [ ] **2. Typing spot** — type a sentence at the END of a document in Text
+  Editor: the cat sits ~90 px ahead of your caret ON the same line; your
+  words stay fully visible; when the words get close it hops ahead. Now
+  click into the MIDDLE of existing text and type: the cat hovers just
+  above the caret instead (there's real text ahead, so it won't sit on it).
 - [ ] **3. Typing mimicry** — type in bursts: paws tap exactly while you
   type, freeze the instant you pause, resume when you resume.
 - [ ] **4. End of line** — type to the right edge of the window: the cat
