@@ -17,16 +17,18 @@ export const WANDER_CHANCE = 1 / 400;  // per-tick chance once eligible
 
 const DIRECTIONS = new Set(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
 const EDGE = 32;                       // "near a wall" distance for wall scratches
-const HALF = 32;                       // half the on-screen cat
 
 // workArea: {x, y, width, height} — the desktop minus panels and docks.
-export function createCat(workArea, seed = 1) {
+// half: half the RENDERED cat size in px (adapter's sprite size × scale / 2).
+export function createCat(workArea, seed = 1, half = 32) {
   return {
     x: workArea.x + workArea.width / 2,
     y: workArea.y + workArea.height / 2,
+    half,
     state: 'sit',
     stateTicks: 0,
     frame: ANIMATIONS.sit.frames[0],
+    tapFlip: 0,         // which paw is down; flips on every keystroke tick
     idleTicks: 0,
     idleAnim: null,     // null | 'sleep' | 'scratch' | 'scratchWall{N,S,E,W}'
     idleAnimTick: 0,
@@ -61,9 +63,17 @@ function directionName(dx, dy) {
   return ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][((sector % 8) + 8) % 8];
 }
 
+function clampPoint(p, wa, half) {
+  return {
+    x: Math.min(Math.max(p.x, wa.x + half), wa.x + wa.width - half),
+    y: Math.min(Math.max(p.y, wa.y + half), wa.y + wa.height - half),
+  };
+}
+
 function clampToScreen(cat, wa) {
-  cat.x = Math.min(Math.max(cat.x, wa.x + HALF), wa.x + wa.width - HALF);
-  cat.y = Math.min(Math.max(cat.y, wa.y + HALF), wa.y + wa.height - HALF);
+  const p = clampPoint(cat, wa, cat.half);
+  cat.x = p.x;
+  cat.y = p.y;
 }
 
 function runToward(cat, target, wa) {
@@ -116,14 +126,25 @@ export function tick(cat, inputs) {
       cat.x = cat.caretTarget.x;   // land exactly: "close" could cover the text
       cat.y = cat.caretTarget.y;
       clampToScreen(cat, wa);
-      if (inputs.typing) setAnim(cat, 'pawTap');
-      else setAnim(cat, 'sit');
+      if (inputs.typing) {
+        // Alternate paws per keystroke (setAnim would reset on the
+        // sit<->pawTap flip and always show the same paw).
+        cat.tapFlip ^= 1;
+        cat.state = 'pawTap';
+        cat.stateTicks = 0;
+        cat.frame = ANIMATIONS.pawTap.frames[cat.tapFlip];
+      } else {
+        setAnim(cat, 'sit');
+      }
     }
     return cat;
   }
 
-  // 2. Chase the mouse.
-  if (cat.lastInput === 'mouse' && dist(cat, c) > CATCH_RADIUS) {
+  // 2. Chase the mouse. The cursor can rest where the cat may not go (top
+  //    bar, dock), so chase the nearest reachable point — otherwise the cat
+  //    runs in place at the work-area edge forever.
+  const chaseTarget = clampPoint(c, wa, cat.half);
+  if (cat.lastInput === 'mouse' && dist(cat, chaseTarget) > CATCH_RADIUS) {
     cat.wanderTarget = null;
     resetIdleAnim(cat);
     // Reel behavior: a long-idle cat startles for a few ticks before dashing.
@@ -132,7 +153,7 @@ export function tick(cat, inputs) {
       cat.idleTicks = Math.min(cat.idleTicks, ALERT_MAX) - 1;
       return cat;
     }
-    runToward(cat, c, wa);
+    runToward(cat, chaseTarget, wa);
     return cat;
   }
 
@@ -150,9 +171,12 @@ export function tick(cat, inputs) {
 
   // 4. Idle life (port of the oneko.js idle system).
   cat.idleTicks++;
+  clampToScreen(cat, wa);   // work area may have changed under a sitting cat
 
   // 4a. Very long idle: occasionally stroll somewhere else in the work area.
-  if (cat.idleTicks >= WANDER_MIN_IDLE && rand(cat) < WANDER_CHANCE) {
+  //     Never mid-antic — a napping cat stays napping (naps are sacred).
+  if (cat.idleAnim === null &&
+      cat.idleTicks >= WANDER_MIN_IDLE && rand(cat) < WANDER_CHANCE) {
     resetIdleAnim(cat);
     cat.wanderTarget = {
       x: wa.x + EDGE + rand(cat) * (wa.width - 2 * EDGE),
@@ -167,10 +191,10 @@ export function tick(cat, inputs) {
   if (cat.idleAnim === null && cat.idleTicks > IDLE_ANIM_MIN &&
       rand(cat) < IDLE_ANIM_CHANCE) {
     const options = ['sleep', 'scratch'];
-    if (cat.x < wa.x + EDGE + HALF) options.push('scratchWallW');
-    if (cat.y < wa.y + EDGE + HALF) options.push('scratchWallN');
-    if (cat.x > wa.x + wa.width - EDGE - HALF) options.push('scratchWallE');
-    if (cat.y > wa.y + wa.height - EDGE - HALF) options.push('scratchWallS');
+    if (cat.x < wa.x + EDGE + cat.half) options.push('scratchWallW');
+    if (cat.y < wa.y + EDGE + cat.half) options.push('scratchWallN');
+    if (cat.x > wa.x + wa.width - EDGE - cat.half) options.push('scratchWallE');
+    if (cat.y > wa.y + wa.height - EDGE - cat.half) options.push('scratchWallS');
     cat.idleAnim = options[Math.floor(rand(cat) * options.length)];
     cat.idleAnimTick = 0;
   }

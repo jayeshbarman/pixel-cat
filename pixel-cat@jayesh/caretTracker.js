@@ -1,17 +1,29 @@
 import GLib from 'gi://GLib';
 import Atspi from 'gi://Atspi';
 
+// How we decide "the user is typing": AT-SPI text-changed events from the
+// focused app, filtered so programmatic output doesn't count. Human
+// keystrokes insert/delete 1-2 chars at human rates; app output (a build
+// streaming into a terminal, a log tail) arrives in bigger chunks or
+// sustained floods. Both filters below must pass for an event to count.
+const CHUNK_MAX = 2;        // chars per event a human keystroke can produce
+const FLOOD_RATE = 12;      // accepted events per second beyond human typing
+const FLOOD_HOLD_MS = 500;  // how long a detected flood mutes typing
+
 export class CaretTracker {
   constructor() {
     this.available = false;
     this._caret = null;
     this._typed = false;
     this._lastInsertMs = 0;
+    this._floodUntil = 0;
+    this._recent = [];
     this._listener = null;
     try {
       Atspi.init();
       this._listener = Atspi.EventListener.new(this._onEvent.bind(this));
       this._listener.register('object:text-changed:insert');
+      this._listener.register('object:text-changed:delete');
       this._listener.register('object:text-caret-moved');
       this.available = true;
     } catch (e) {
@@ -19,7 +31,7 @@ export class CaretTracker {
     }
   }
 
-  // Edge-triggered: true iff an insert event arrived since the last call.
+  // Edge-triggered: true iff a keystroke-like event arrived since last call.
   consumeTyping() {
     const t = this._typed;
     this._typed = false;
@@ -32,15 +44,33 @@ export class CaretTracker {
 
   _onEvent(event) {
     try {
+      const now = GLib.get_monotonic_time() / 1000;
+      const isEdit = event.type.startsWith('object:text-changed:');
+      const inBurst = now - this._lastInsertMs < 2000;
+      // Ignore stray caret-moved outside a typing burst BEFORE any D-Bus
+      // round-trip — caret-moved fires on every mouse click in text.
+      if (!isEdit && !inBurst)
+        return;
       if (!this._sourceIsFocused(event.source))
         return;
-      const now = GLib.get_monotonic_time() / 1000;
-      if (event.type.startsWith('object:text-changed:insert')) {
+      if (isEdit) {
+        const len = Math.abs(event.detail2 || 0) ||
+          (typeof event.any_data === 'string' ? event.any_data.length : 1);
+        if (len > CHUNK_MAX) {
+          this._floodUntil = now + FLOOD_HOLD_MS;   // paste or app output
+          return;
+        }
+        this._recent = this._recent.filter(t => now - t < 1000);
+        this._recent.push(now);
+        if (this._recent.length > FLOOD_RATE) {
+          this._floodUntil = now + FLOOD_HOLD_MS;   // sustained output stream
+          return;
+        }
+        if (now < this._floodUntil)
+          return;
         this._typed = true;
         this._lastInsertMs = now;
       }
-      // Only do AT-SPI round-trips during an active typing burst — caret-moved
-      // fires on every mouse click in text, and each lookup is a sync D-Bus call.
       if (now - this._lastInsertMs < 2000)
         this._updateCaret(event.source);
     } catch (e) {
@@ -65,8 +95,9 @@ export class CaretTracker {
     }
   }
 
-  // Reports {x, y, height, win} — x/y is the caret's line-top in global
-  // coordinates, height the line height, win the focused window's frame.
+  // Reports {x, y, height, eob, win} — x/y is the caret's line-top in global
+  // coordinates, height the line height, eob whether the caret sits at the
+  // end of the widget's text (blank space ahead), win the window frame.
   // The anchor module (core/anchor.js) turns this into the cat's spot.
   _updateCaret(source) {
     const win = global.display.focus_window;
@@ -81,6 +112,10 @@ export class CaretTracker {
       const text = source.get_text_iface();
       if (text) {
         const offset = Math.max(0, text.get_caret_offset());
+        let eob = true;
+        try {
+          eob = offset >= text.get_character_count() - 1;
+        } catch (e) {}
         let rect = text.get_character_extents(offset, Atspi.CoordType.WINDOW);
         if (rect.width === 0 && rect.height === 0 && offset > 0)
           rect = text.get_character_extents(offset - 1, Atspi.CoordType.WINDOW);
@@ -92,6 +127,7 @@ export class CaretTracker {
             x: f.x + rect.x,
             y: f.y + rect.y,
             height: rect.height || 20,
+            eob,
             win: winRect,
           };
         }
@@ -100,13 +136,18 @@ export class CaretTracker {
       // fall through to the window-center fallback
     }
     this._caret = pos ??
-      {x: f.x + f.width / 2, y: f.y + f.height / 2, height: 20, win: winRect};
+      {x: f.x + f.width / 2, y: f.y + f.height / 2, height: 20, eob: true, win: winRect};
   }
 
   destroy() {
     if (this._listener) {
       try {
         this._listener.deregister('object:text-changed:insert');
+      } catch (e) {}
+      try {
+        this._listener.deregister('object:text-changed:delete');
+      } catch (e) {}
+      try {
         this._listener.deregister('object:text-caret-moved');
       } catch (e) {}
       this._listener = null;

@@ -178,6 +178,92 @@ test('cat is confined to the work area even when the cursor leaves it', () => {
   }
 });
 
+test('paw taps alternate paws on consecutive keystroke ticks', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  const typing = baseInputs({typing: true, caret: {x: 100, y: 100}});
+  for (let i = 0; i < 60; i++) tick(cat, typing);
+  assert.equal(cat.state, 'pawTap');
+  const f1 = [...cat.frame];
+  tick(cat, typing);
+  const f2 = [...cat.frame];
+  assert.notDeepEqual(f2, f1, 'different paw on the next keystroke');
+  tick(cat, typing);
+  assert.deepEqual([...cat.frame], f1, 'and back again');
+});
+
+test('cat settles and sits when the pointer parks in the top bar', () => {
+  const wa = {x: 0, y: 32, width: 1280, height: 768};    // 32px top bar above
+  const cat = createCat(wa);
+  tick(cat, baseInputs({cursor: {x: 640, y: 416}, screen: wa}));
+  const hotCorner = baseInputs({cursor: {x: 0, y: 0}, screen: wa});
+  for (let i = 0; i < 100; i++) tick(cat, hotCorner);
+  assert.equal(cat.state, 'sit', 'settled instead of running in place forever');
+  assert.ok(Math.hypot(cat.x - 32, cat.y - 64) <= CATCH_RADIUS + 1,
+    'sits by the nearest reachable point');
+});
+
+test('deep-idle naps are never interrupted by wandering', () => {
+  const cat = createCat(WA);
+  const still = baseInputs();
+  let start = false;
+  for (let i = 0; i < 120000 && !start; i++) {
+    tick(cat, still);
+    if (cat.idleAnim === 'sleep' && cat.idleTicks > WANDER_MIN_IDLE) start = true;
+  }
+  assert.ok(start, 'found a nap past the wander threshold');
+  while (cat.idleAnim === 'sleep') {
+    tick(cat, still);
+    assert.equal(cat.wanderTarget, null, 'no wander fires mid-nap');
+  }
+});
+
+test('naps run long: still asleep at 15s, awake by ~20s', () => {
+  const cat = createCat(WA);
+  const still = baseInputs();
+  for (let i = 0; i < 30000; i++) {
+    tick(cat, still);
+    if (cat.idleAnim === 'sleep') break;
+  }
+  assert.equal(cat.idleAnim, 'sleep');
+  for (let i = 0; i < 150; i++) tick(cat, still);
+  assert.equal(cat.idleAnim, 'sleep', 'still napping 15s in');
+  let woke = false;
+  for (let i = 0; i < 100 && !woke; i++) {
+    tick(cat, still);
+    if (cat.idleAnim === null) woke = true;
+  }
+  assert.ok(woke, 'wakes on schedule');
+});
+
+test('idling near the east wall of an offset work area scratches that wall', () => {
+  const wa = {x: 100, y: 50, width: 800, height: 600};
+  const cat = createCat(wa);
+  const still = baseInputs({cursor: {x: 500, y: 350}, screen: wa});
+  let found = false;
+  for (let i = 0; i < 60000 && !found; i++) {
+    cat.x = 890;                   // pin beside the east wall (edge at 900)
+    cat.y = 350;
+    cat.wanderTarget = null;
+    tick(cat, still);
+    if (cat.idleAnim === 'scratchWallE') found = true;
+  }
+  assert.ok(found, 'east wall scratch offered on an offset work area');
+  assert.equal(cat.state, 'scratchWallE');
+});
+
+test('typing session expiring mid-run leaves the cat calm where it stopped', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  tick(cat, baseInputs({typing: true, caret: {x: 100, y: 100}}));  // one keystroke
+  const quiet = baseInputs();
+  for (let i = 0; i < TYPING_TIMEOUT + 3; i++) tick(cat, quiet);
+  assert.equal(cat.typeCooldown, 0, 'session over');
+  assert.equal(cat.state, 'sit', 'settled into idle life mid-journey');
+  assert.ok(distTo(cat, {x: 100, y: 100}) > CATCH_RADIUS,
+    'stopped short — never reached the far anchor');
+});
+
 test('typing anchor is also clamped to the work area', () => {
   const wa = {x: 100, y: 50, width: 800, height: 600};
   const cat = createCat(wa);

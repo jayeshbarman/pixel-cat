@@ -74,3 +74,29 @@ every tick (handles monitor/dock changes live).
 
 Sounds, prefs UI, multi-cat, per-app disable list. Unchanged: sprites source,
 UUID, tick rate, disable() teardown contract, AT-SPI safety rules.
+
+## v2.1 — adversarial review fixes (2026-07-26)
+
+A 30-agent review (5 lenses, refutation pass: 25 raw → 18 confirmed) drove
+these changes, all unit- and live-tested:
+
+- **Chase target is clamped before the distance test** — a pointer parked in
+  the top bar/dock previously made the cat run in place forever; it now
+  settles at the nearest reachable point and resumes idle life.
+- **Blank space is detected, not assumed** — caretTracker reports `eob`
+  (caret at end of the widget's text). Only then does the cat sit ahead on
+  the line (top edge level with the line top, so the line above stays
+  visible); mid-text edits hover above the caret instead.
+- **Keystroke fidelity** — deletes count as typing; inserts longer than 2
+  chars (paste/app output) and event floods (>12/s) are muted for 500 ms, so
+  a terminal streaming build output no longer makes the cat "type by itself".
+- **Multi-monitor** — the binding work area follows the typing anchor or the
+  chased pointer, so the cat migrates monitors instead of being trapped on
+  its spawn monitor; zero-monitor transitions guarded via a cached work area.
+- **Naps are sacred** — the wander lottery is gated off during antics (it
+  previously aborted ~38% of deep-idle naps).
+- Idle path re-clamps each tick (work-area changes can't strand the cat in a
+  dock); paw-tap alternates paws per keystroke (was stuck on one frame);
+  focused-app pid check now runs after the burst throttle (no sync D-Bus on
+  random clicks); cat size (`half`) is a core parameter instead of a baked-in
+  GNOME constant; the anchor session glue is pure (`nextAnchor`) and tested.
