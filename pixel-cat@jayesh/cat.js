@@ -24,7 +24,8 @@ export class CatActor {
     Main.layoutManager.addTopChrome(this._actor, {affectsStruts: false});
   }
 
-  setFrame(col, row) {
+  // A single sheet cell as drawable content — also used for the panel icon.
+  frameContent(col, row) {
     const key = `${col},${row}`;
     let content = this._frames.get(key);
     if (!content) {
@@ -41,8 +42,21 @@ export class CatActor {
         px.get_width(), px.get_height(), px.get_rowstride());
       this._frames.set(key, content);
     }
+    return content;
+  }
+
+  setFrame(col, row) {
+    const content = this.frameContent(col, row);
     if (this._actor.get_content() !== content)
       this._actor.set_content(content);
+  }
+
+  hide() {
+    this._actor.hide();
+  }
+
+  show() {
+    this._actor.show();
   }
 
   setPosition(x, y) {

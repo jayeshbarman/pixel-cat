@@ -2,6 +2,9 @@
   "uuid": "pixel-cat@jayesh",
   "name": "Pixel Cat",
   "description": "A classic Neko pixel cat that chases your cursor and runs to where you type.",
-  "shell-version": ["50"],
-  "url": "https://github.com/jayesh/pixel-cat"
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/jayesh/pixel-cat",
+  "settings-schema": "org.gnome.shell.extensions.pixel-cat"
 }

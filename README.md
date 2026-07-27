@@ -8,11 +8,19 @@ the classic oneko idle life: random naps (~19 s), self-scratching, scratching
 at the screen edges, and the occasional stroll. It never walks onto the top
 bar or the dock — all movement is confined to the desktop work area.
 
+Leave the machine for a couple of minutes and the cat fetches your mouse
+cursor, carries it off to a blank patch of screen and plays with it — which
+keeps the laptop awake. Touch the mouse, touchpad or any key and it lets go
+instantly. A cat button in the top bar (next to network and battery) holds the
+stop switch and the settings: chase or shy mode, play delay, keep-awake, text
+avoidance, speed and size.
+
 ## Install
 
 ```bash
 ln -sfn "$PWD/pixel-cat@jayesh" ~/.local/share/gnome-shell/extensions/pixel-cat@jayesh
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
+glib-compile-schemas "pixel-cat@jayesh/schemas/"   # after changing settings keys
 # Log out and back in (Wayland can't hot-load extensions), then:
 gnome-extensions enable pixel-cat@jayesh
 ```

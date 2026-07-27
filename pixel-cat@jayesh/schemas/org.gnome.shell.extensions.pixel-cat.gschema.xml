@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.shell.extensions.pixel-cat.mode">
+    <value nick="chase" value="0"/>
+    <value nick="ahead" value="1"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.pixel-cat.awake">
+    <value nick="off" value="0"/>
+    <value nick="playing" value="1"/>
+    <value nick="always" value="2"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.pixel-cat.speed">
+    <value nick="calm" value="0"/>
+    <value nick="normal" value="1"/>
+    <value nick="zoomies" value="2"/>
+  </enum>
+
+  <schema id="org.gnome.shell.extensions.pixel-cat"
+          path="/org/gnome/shell/extensions/pixel-cat/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Show the cat</summary>
+    </key>
+    <key name="mode" enum="org.gnome.shell.extensions.pixel-cat.mode">
+      <default>'chase'</default>
+      <summary>Follow behaviour: chase the cursor or stay ahead of it</summary>
+    </key>
+    <key name="play-enabled" type="b">
+      <default>true</default>
+      <summary>Play with the cursor while you are away</summary>
+    </key>
+    <key name="play-idle-delay" type="i">
+      <range min="30" max="3600"/>
+      <default>120</default>
+      <summary>Seconds away before the cat starts playing</summary>
+    </key>
+    <key name="keep-awake" enum="org.gnome.shell.extensions.pixel-cat.awake">
+      <default>'playing'</default>
+      <summary>Hold the screen awake: off, while playing, or always</summary>
+    </key>
+    <key name="avoid-text" type="b">
+      <default>true</default>
+      <summary>Keep off text fields, editors and terminals</summary>
+    </key>
+    <key name="speed" enum="org.gnome.shell.extensions.pixel-cat.speed">
+      <default>'normal'</default>
+      <summary>How fast the cat moves</summary>
+    </key>
+    <key name="size" type="i">
+      <range min="1" max="3"/>
+      <default>2</default>
+      <summary>Sprite scale: 1 small, 2 medium, 3 large</summary>
+    </key>
+  </schema>
+</schemalist>

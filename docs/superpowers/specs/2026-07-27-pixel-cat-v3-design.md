@@ -42,6 +42,7 @@ the adapter.
 - `core/play.js` — the fetch-and-drag sub-state-machine (phases, cursor coupling).
 - `core/modes.js` — follow-mode maths: pointer-velocity EMA, lead point, bolt
   vector with wall-slide.
+- `core/inputWatch.js` — telling the human's hand from the cat's paw (§4).
 
 **New adapter modules**
 
@@ -105,15 +106,26 @@ If no safe destination can be found, the cat does **not** play — it naps inste
 
 Two independent detectors, because the idle timer is unusable (§0):
 
-1. **Position check** — `pointerDriver` records every position it commands. On
-   the next tick, if the actual pointer is more than 3 px from the last commanded
-   position, a human moved it.
-2. **Event check** — a `captured-event` handler on `global.stage` flags key
-   presses, button presses, scrolls and touches whose `Clutter.EventFlags` lack
-   `FLAG_SYNTHETIC`.
+1. **Expectation check** — we always know where the pointer *should* be: either
+   we put it there, or we deliberately left it alone. More than 3 px away means
+   a hand moved it. Crucially this must stay armed on **every** tick of a play
+   session, including the approach and rest phases where the cat holds the
+   cursor without moving it — a first implementation only armed it while
+   actively dragging, and a live test caught the cat snatching the cursor back
+   from a user who had nudged it during a nap.
+2. **Event check** — a `captured-event` observer on `global.stage` flags key
+   presses, buttons, scrolls and touches. The cat never synthesises any of
+   those, so they are unambiguously the user.
 
-Either fires → `userInput = true` for that tick. Reaction is within one tick
-(100 ms).
+**Measured correction to the original design:** virtual-device events do *not*
+carry `Clutter.EventFlags.FLAG_SYNTHETIC` — a probe showed `flags === 0`,
+identical to real hardware. Motion events therefore cannot distinguish the cat
+from the user, and detector 1 is the only thing standing between the two. That
+decision logic lives in `core/inputWatch.js` (pure and unit-tested) rather than
+in the GJS layer, because a Windows/macOS port faces the identical problem.
+
+Either detector fires → `userInput = true` for that tick. Reaction is within one
+tick (100 ms).
 
 The adapter refuses to drive the pointer at all (`playAllowed = false`) when:
 play is disabled in settings; the overview is visible; a modal grab is active;
