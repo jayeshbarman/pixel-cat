@@ -1,5 +1,11 @@
 // Pure behavior core. RULE: nothing under core/ may import GNOME/GJS modules.
 import {ANIMATIONS} from './sprites.js';
+import {pickSafePoint} from './safeZone.js';
+import {startPlay, stopPlay, stepPlay} from './play.js';
+import {
+  updateVelocity, leadTarget, boltTarget,
+  PERSONAL_SPACE, SETTLE_RADIUS, BOLT_SPEED,
+} from './modes.js';
 
 export const TICK_MS = 100;
 
@@ -14,6 +20,7 @@ export const SCRATCH_TICKS = 10;       // length of a scratch antic
 export const ALERT_MAX = 7;            // cap for the startled countdown
 export const WANDER_MIN_IDLE = 600;    // idle ticks (60 s) before wandering allowed
 export const WANDER_CHANCE = 1 / 400;  // per-tick chance once eligible
+export const PLAY_AFTER = 1200;        // ticks away (2 min) before cursor play
 
 const DIRECTIONS = new Set(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
 const EDGE = 32;                       // "near a wall" distance for wall scratches
@@ -37,6 +44,15 @@ export function createCat(workArea, seed = 1, half = 32) {
     wanderTarget: null,
     lastCursor: null,
     lastInput: null,    // 'mouse' | 'keyboard' | null — "whatever was touched last wins"
+    awayTicks: 0,       // ticks since the human last did anything
+    vel: {x: 0, y: 0},  // smoothed pointer velocity (ahead mode)
+    leadDir: null,      // last real direction of pointer travel
+    boltTarget: null,   // where the cat is fleeing to (ahead mode)
+    playPhase: null,    // null | 'approach' | 'pounce' | 'carry' | 'paw' | 'rest'
+    playTicks: 0,
+    playRounds: 0,
+    playTarget: null,
+    pointerTarget: null, // OUTPUT: move the real cursor here, or null
     rng: seed >>> 0,
   };
 }
@@ -76,7 +92,7 @@ function clampToScreen(cat, wa) {
   cat.y = p.y;
 }
 
-function runToward(cat, target, wa) {
+function runToward(cat, target, wa, speed = 1) {
   if (!DIRECTIONS.has(cat.state) && cat.state !== 'alert') {
     setAnim(cat, 'alert');           // one startled frame before dashing off
     return;
@@ -84,7 +100,8 @@ function runToward(cat, target, wa) {
   const dx = target.x - cat.x;
   const dy = target.y - cat.y;
   const d = Math.hypot(dx, dy);
-  const step = Math.min(SPEED, d);
+  if (d === 0) return;
+  const step = Math.min(SPEED * speed, d);
   cat.x += (dx / d) * step;
   cat.y += (dy / d) * step;
   setAnim(cat, directionName(dx, dy));
@@ -96,12 +113,40 @@ function resetIdleAnim(cat) {
   cat.idleAnimTick = 0;
 }
 
+// Menu actions: send the cat somewhere, or put it straight to sleep.
+export function summonTo(cat, point) {
+  stopPlay(cat);
+  resetIdleAnim(cat);
+  cat.boltTarget = null;
+  cat.wanderTarget = {x: point.x, y: point.y};
+  cat.idleTicks = 0;
+}
+
+export function napNow(cat) {
+  stopPlay(cat);
+  cat.wanderTarget = null;
+  cat.boltTarget = null;
+  cat.idleAnim = 'sleep';
+  cat.idleAnimTick = 0;
+}
+
 export function tick(cat, inputs) {
   const c = inputs.cursor;
   const wa = inputs.screen;
-  const cursorMoved = cat.lastCursor !== null &&
-    (Math.abs(c.x - cat.lastCursor.x) > 2 || Math.abs(c.y - cat.lastCursor.y) > 2);
+  const avoid = inputs.avoid ?? [];
+  const speed = inputs.speed ?? 1;
+  const mode = inputs.mode ?? 'chase';
+  const playAfter = inputs.playAfter ?? PLAY_AFTER;
+
+  // The adapter knows which pointer moves were the cat's own doing; without
+  // that hint fall back to a plain position delta.
+  const cursorMoved = inputs.pointerMoved ?? (cat.lastCursor !== null &&
+    (Math.abs(c.x - cat.lastCursor.x) > 2 || Math.abs(c.y - cat.lastCursor.y) > 2));
+  const userInput = inputs.userInput ?? (cursorMoved || !!inputs.typing);
+
+  updateVelocity(cat, c, cursorMoved);   // reads cat.lastCursor — before we replace it
   cat.lastCursor = {x: c.x, y: c.y};
+  cat.pointerTarget = null;              // default every tick: hands off the cursor
 
   if (inputs.typing && inputs.caret) {
     cat.typeCooldown = TYPING_TIMEOUT;
@@ -112,16 +157,53 @@ export function tick(cat, inputs) {
   }
   if (cursorMoved) cat.lastInput = 'mouse';
 
-  // 1. Typing wins while active and the keyboard was the last thing touched.
+  // 0. The human is back: drop the cursor at once and look startled.
+  if (userInput) {
+    cat.awayTicks = 0;
+    if (cat.playPhase !== null) {
+      stopPlay(cat);
+      setAnim(cat, 'alert');
+      return cat;
+    }
+  } else {
+    cat.awayTicks++;
+  }
+
+  // 1. Playing with the cursor (only ever while the human is away).
+  if (cat.playPhase === null && inputs.playAllowed && cat.awayTicks >= playAfter &&
+      cat.typeCooldown === 0) {
+    startPlay(cat);
+  }
+  if (cat.playPhase !== null) {
+    resetIdleAnim(cat);
+    cat.wanderTarget = null;
+    cat.boltTarget = null;
+    const out = stepPlay(cat, {
+      cursor: c, workArea: wa, avoid, half: cat.half, rand: () => rand(cat),
+    });
+    if (out.done) {
+      stopPlay(cat);
+      cat.awayTicks = 0;               // don't retry every tick; wait it out again
+      setAnim(cat, 'sit');
+      return cat;
+    }
+    if (out.target) runToward(cat, out.target, wa, speed);
+    else if (out.anim) setAnim(cat, out.anim);
+    if (out.pointer) cat.pointerTarget = out.pointer;
+    return cat;
+  }
+
+  // 2. Typing wins while active and the keyboard was the last thing touched.
   //    The anchor (inputs.caret) is a fixed spot beside the text; the cat runs
   //    there once, plants itself, and mimics the typing: paws tap only on
   //    ticks that carried a real keystroke.
   if (cat.typeCooldown > 0 && cat.caretTarget && cat.lastInput === 'keyboard') {
     cat.wanderTarget = null;
+    cat.boltTarget = null;
     resetIdleAnim(cat);
     cat.idleTicks = 0;
     if (dist(cat, cat.caretTarget) > SPEED) {
-      runToward(cat, cat.caretTarget, wa);
+      runToward(cat, cat.caretTarget, wa, speed);
     } else {
       cat.x = cat.caretTarget.x;   // land exactly: "close" could cover the text
       cat.y = cat.caretTarget.y;
@@ -140,11 +222,39 @@ export function tick(cat, inputs) {
     return cat;
   }
 
-  // 2. Chase the mouse. The cursor can rest where the cat may not go (top
+  // 3. Shy mode: keep station ahead of the pointer, bolt if it comes too close.
+  if (mode === 'ahead' && cat.lastInput === 'mouse') {
+    resetIdleAnim(cat);
+    cat.wanderTarget = null;
+    if (cat.boltTarget) {
+      if (dist(cat, cat.boltTarget) <= SPEED * BOLT_SPEED * speed) {
+        cat.boltTarget = null;
+        setAnim(cat, 'alert');
+      } else {
+        runToward(cat, cat.boltTarget, wa, speed * BOLT_SPEED);
+      }
+      return cat;
+    }
+    if (dist(cat, c) < PERSONAL_SPACE) {
+      cat.boltTarget = boltTarget(cat, c, wa, avoid, cat.half, () => rand(cat));
+      setAnim(cat, 'alert');
+      return cat;
+    }
+    const lead = leadTarget(cat, c, wa, avoid, cat.half);
+    if (dist(cat, lead) > SETTLE_RADIUS) {
+      runToward(cat, lead, wa, speed);
+      return cat;
+    }
+    setAnim(cat, 'sit');               // in position, watching the pointer
+    return cat;
+  }
+
+  // 4. Chase the mouse. The cursor can rest where the cat may not go (top
   //    bar, dock), so chase the nearest reachable point — otherwise the cat
   //    runs in place at the work-area edge forever.
   const chaseTarget = clampPoint(c, wa, cat.half);
-  if (cat.lastInput === 'mouse' && dist(cat, chaseTarget) > CATCH_RADIUS) {
+  if (mode === 'chase' && cat.lastInput === 'mouse' &&
+      dist(cat, chaseTarget) > CATCH_RADIUS) {
     cat.wanderTarget = null;
     resetIdleAnim(cat);
     // Reel behavior: a long-idle cat startles for a few ticks before dashing.
@@ -153,32 +263,32 @@ export function tick(cat, inputs) {
       cat.idleTicks = Math.min(cat.idleTicks, ALERT_MAX) - 1;
       return cat;
     }
-    runToward(cat, chaseTarget, wa);
+    runToward(cat, chaseTarget, wa, speed);
     return cat;
   }
 
-  // 3. Wander in progress.
+  // 5. Wander in progress (also used by the menu's "Come here").
   if (cat.wanderTarget) {
-    if (dist(cat, cat.wanderTarget) <= SPEED) {
+    if (dist(cat, cat.wanderTarget) <= SPEED * speed) {
       cat.wanderTarget = null;
       cat.idleTicks = 0;           // freshly settled; antics can build up again
       setAnim(cat, 'sit');
     } else {
-      runToward(cat, cat.wanderTarget, wa);
+      runToward(cat, cat.wanderTarget, wa, speed);
     }
     return cat;
   }
 
-  // 4. Idle life (port of the oneko.js idle system).
+  // 6. Idle life (port of the oneko.js idle system).
   cat.idleTicks++;
   clampToScreen(cat, wa);   // work area may have changed under a sitting cat
 
-  // 4a. Very long idle: occasionally stroll somewhere else in the work area.
+  // 6a. Very long idle: occasionally stroll somewhere else in the work area.
   //     Never mid-antic — a napping cat stays napping (naps are sacred).
   if (cat.idleAnim === null &&
       cat.idleTicks >= WANDER_MIN_IDLE && rand(cat) < WANDER_CHANCE) {
     resetIdleAnim(cat);
-    cat.wanderTarget = {
+    cat.wanderTarget = pickSafePoint(() => rand(cat), wa, avoid, cat.half) ?? {
       x: wa.x + EDGE + rand(cat) * (wa.width - 2 * EDGE),
       y: wa.y + EDGE + rand(cat) * (wa.height - 2 * EDGE),
     };
@@ -186,7 +296,7 @@ export function tick(cat, inputs) {
     return cat;
   }
 
-  // 4b. Maybe start an antic: usually a nap or a self-scratch; near a work-area
+  // 6b. Maybe start an antic: usually a nap or a self-scratch; near a work-area
   //     edge, scratching the "wall" joins the lottery (classic oneko charm).
   if (cat.idleAnim === null && cat.idleTicks > IDLE_ANIM_MIN &&
       rand(cat) < IDLE_ANIM_CHANCE) {
@@ -199,7 +309,7 @@ export function tick(cat, inputs) {
     cat.idleAnimTick = 0;
   }
 
-  // 4c. Play the antic, or just sit.
+  // 6c. Play the antic, or just sit.
   if (cat.idleAnim === 'sleep') {
     if (cat.idleAnimTick < NAP_TIRED_TICKS) setAnim(cat, 'yawn');
     else setAnim(cat, 'sleep');

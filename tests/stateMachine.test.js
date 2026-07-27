@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createCat, tick, CATCH_RADIUS, TYPING_TIMEOUT,
+  createCat, tick, summonTo, napNow, CATCH_RADIUS, TYPING_TIMEOUT,
   NAP_TIRED_TICKS, WANDER_MIN_IDLE,
 } from '../pixel-cat@jayesh/core/stateMachine.js';
 
@@ -273,4 +273,83 @@ test('typing anchor is also clamped to the work area', () => {
   for (let i = 0; i < 80; i++) tick(cat, typing);
   assert.equal(cat.x, 132, 'settled on the clamped x');
   assert.equal(cat.y, 82, 'settled on the clamped y');
+});
+
+test('after the away delay the cat fetches the cursor and starts moving it', () => {
+  const cat = createCat(WA);
+  const away = baseInputs({playAllowed: true, playAfter: 30});
+  for (let i = 0; i < 31; i++) tick(cat, away);
+  assert.ok(cat.playPhase, 'play started once the human had been away long enough');
+  let commandedCursor = false;
+  for (let i = 0; i < 300; i++) {
+    tick(cat, away);
+    if (cat.pointerTarget) commandedCursor = true;
+  }
+  assert.ok(commandedCursor, 'the cat is actually moving the real cursor');
+});
+
+test('play never starts while the adapter forbids it', () => {
+  const cat = createCat(WA);
+  const away = baseInputs({playAllowed: false, playAfter: 30});
+  for (let i = 0; i < 500; i++) tick(cat, away);
+  assert.equal(cat.playPhase, null);
+  assert.equal(cat.pointerTarget, null);
+});
+
+test('the instant the human touches anything the cat drops the cursor', () => {
+  const cat = createCat(WA);
+  const away = baseInputs({playAllowed: true, playAfter: 30});
+  for (let i = 0; i < 120; i++) tick(cat, away);
+  assert.ok(cat.playPhase, 'was playing');
+  tick(cat, baseInputs({playAllowed: true, playAfter: 30, userInput: true}));
+  assert.equal(cat.playPhase, null, 'play over');
+  assert.equal(cat.pointerTarget, null, 'cursor released where it lay');
+  assert.equal(cat.state, 'alert', 'startled');
+  assert.equal(cat.awayTicks, 0);
+});
+
+test('outside play the cat never touches the cursor', () => {
+  const cat = createCat(WA);
+  for (let i = 0; i < 400; i++) {
+    tick(cat, baseInputs({cursor: {x: 100 + (i % 300), y: 200}}));
+    assert.equal(cat.pointerTarget, null, `tick ${i}`);
+  }
+});
+
+test('shy mode: the cat keeps station ahead of the moving pointer', () => {
+  const cat = createCat(WA);
+  let cursor = {x: 200, y: 400};
+  for (let i = 0; i < 40; i++) {
+    cursor = {x: cursor.x + 8, y: 400};
+    tick(cat, baseInputs({mode: 'ahead', cursor}));
+  }
+  assert.ok(cat.x > cursor.x, 'sits in front of the pointer, not on it');
+  assert.ok(cat.x - cursor.x < 220, 'but stays in sight');
+});
+
+test('shy mode: the cat bolts when the pointer comes at it', () => {
+  const cat = createCat(WA);
+  let cursor = {x: 400, y: 500};
+  for (let i = 0; i < 6; i++) {
+    cursor = {x: cursor.x + 8, y: 500};
+    tick(cat, baseInputs({mode: 'ahead', cursor}));
+  }
+  const near = {x: cat.x - 20, y: cat.y};
+  const before = Math.hypot(cat.x - near.x, cat.y - near.y);
+  tick(cat, baseInputs({mode: 'ahead', cursor: near}));
+  assert.equal(cat.state, 'alert', 'startled');
+  assert.ok(cat.boltTarget, 'picked an escape route');
+  for (let i = 0; i < 25; i++) tick(cat, baseInputs({mode: 'ahead', cursor: near}));
+  const after = Math.hypot(cat.x - near.x, cat.y - near.y);
+  assert.ok(after > before + 100, `ran away (${Math.round(before)} -> ${Math.round(after)})`);
+});
+
+test('menu actions: come here, and take a nap', () => {
+  const cat = createCat(WA);
+  summonTo(cat, {x: 900, y: 700});
+  for (let i = 0; i < 120 && cat.wanderTarget; i++) tick(cat, baseInputs());
+  assert.ok(Math.hypot(cat.x - 900, cat.y - 700) < 20, 'came when called');
+  napNow(cat);
+  tick(cat, baseInputs());
+  assert.ok(['yawn', 'sleep'].includes(cat.state), `dozing off (${cat.state})`);
 });
