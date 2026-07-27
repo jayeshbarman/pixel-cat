@@ -22,6 +22,17 @@ export class CatActor {
     // by reactive: false. trackFullscreen defaults to false, so the
     // cat stays visible over fullscreen windows.
     Main.layoutManager.addTopChrome(this._actor, {affectsStruts: false});
+    // The shell disposes its actors when the session ends, which can happen
+    // between two ticks; forget ours the moment that happens so a late tick
+    // cannot draw into a dead object.
+    this._gone = false;
+    this._actor.connect('destroy', () => {
+      this._gone = true;
+    });
+  }
+
+  get alive() {
+    return !this._gone && this._actor !== null;
   }
 
   // A single sheet cell as drawable content — also used for the panel icon.
@@ -46,27 +57,35 @@ export class CatActor {
   }
 
   setFrame(col, row) {
+    if (!this.alive)
+      return;
     const content = this.frameContent(col, row);
     if (this._actor.get_content() !== content)
       this._actor.set_content(content);
   }
 
   hide() {
-    this._actor.hide();
+    if (this.alive)
+      this._actor.hide();
   }
 
   show() {
-    this._actor.show();
+    if (this.alive)
+      this._actor.show();
   }
 
   setPosition(x, y) {
+    if (!this.alive)
+      return;
     const half = (SHEET.frame * this._scale) / 2;
     this._actor.set_position(Math.round(x - half), Math.round(y - half));
   }
 
   destroy() {
-    Main.layoutManager.removeChrome(this._actor);
-    this._actor.destroy();
+    if (this._actor && !this._gone) {
+      Main.layoutManager.removeChrome(this._actor);
+      this._actor.destroy();
+    }
     this._actor = null;
     this._frames.clear();
     this._sheet = null;
