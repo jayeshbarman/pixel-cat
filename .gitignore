@@ -1,2 +1,6 @@
 node_modules/
 .superpowers/
+windows/bin/
+windows/build/
+windows/dist/
+windows/helper/target/

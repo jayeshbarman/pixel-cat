@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file:; script-src 'self' file:">
+<title>The cat's brain</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="setup">
+<form id="setup" novalidate>
+  <h1>What should the cat think with?</h1>
+
+  <fieldset class="brains">
+    <label><input type="radio" name="brain" value="api-key"> An Anthropic API key (paid per use)</label>
+    <label><input type="radio" name="brain" value="claude-code"> My Claude Code login on this PC</label>
+    <label><input type="radio" name="brain" value="custom"> Another service that speaks Anthropic's API</label>
+  </fieldset>
+
+  <p id="note" class="small" data-for="claude-code"></p>
+
+  <div class="field" data-for="custom">
+    <label for="baseUrl">Address</label>
+    <input id="baseUrl" type="url" placeholder="https://">
+  </div>
+
+  <div class="field" data-for="api-key custom">
+    <label for="key">Key</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false">
+    <p id="keyHint" class="small"></p>
+  </div>
+
+  <div class="field" data-for="custom">
+    <label for="authHeader">The service wants the key as</label>
+    <select id="authHeader">
+      <option value="bearer">Authorization: Bearer</option>
+      <option value="x-api-key">x-api-key</option>
+    </select>
+  </div>
+
+  <div class="pair">
+    <div class="field">
+      <label for="model">Model</label>
+      <input id="model" type="text" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field" data-for="api-key claude-code">
+      <label for="effort">Effort</label>
+      <select id="effort"></select>
+    </div>
+  </div>
+
+  <div class="field" data-for="api-key">
+    <label for="dailyUsd">Daily limit in US$</label>
+    <input id="dailyUsd" type="number" min="0" step="any">
+  </div>
+
+  <label class="check"><input id="webTools" type="checkbox"> Let the cat search the web and read pages</label>
+
+  <div class="row">
+    <button class="allow" type="submit" id="save">Save</button>
+    <button type="button" id="clearKeys">Delete saved keys</button>
+  </div>
+  <p id="message" role="status"></p>
+
+  <h2>Never asks about</h2>
+  <ul id="allowed"></ul>
+
+  <h2>Apps the cat may use (MCP servers)</h2>
+  <ul id="apps"></ul>
+  <p class="small">Apps are listed in mcp.json, in the same format as Claude Code's .mcp.json.
+    For programs started with npx, use "command": "cmd" and "args": ["/c", "npx", …].
+    The cat asks you before every action, unless you said “Always”.</p>
+  <div class="row">
+    <button type="button" id="openApps">Edit mcp.json</button>
+    <button type="button" id="reloadApps">Use the changes</button>
+  </div>
+</form>
+<script src="setup.js"></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+/* The colours of pixel-cat@jayesh/stylesheet.css. */
+:root {
+  --paper: #fffdf6;
+  --ink: #23201c;
+  --quiet: #6b655d;
+  --problem: #b85400;
+  --question: #2462a8;
+  font: 11pt/1.35 "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* Buttons, in the bubble and in the talk box. */
+button {
+  font: 600 10pt "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 2px 12px;
+}
+button.allow { background: #dcf2d3; }
+button.deny { background: #f8dbd5; }
+button:hover { background: #efe6cf; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--question);
+  outline-offset: 2px;
+}
+
+/* --- the speech bubble --- */
+body.bubble {
+  margin: 0;
+  padding: 8px;              /* room for the shadow; PAD in windows.js */
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+#bubble {
+  width: max-content;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 6px 11px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 35%);
+}
+#bubble.problem { background: #fff3e3; border-color: var(--problem); }
+#bubble.confirm { border-color: var(--question); }
+#bubble.thinking #text { color: var(--quiet); font-weight: bold; }
+#text { max-width: 300px; overflow-wrap: anywhere; white-space: pre-wrap; }
+#buttons { display: flex; justify-content: flex-end; gap: 6px; padding-top: 7px; }
+
+/* --- the talk box --- */
+body.talk {
+  margin: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+#talk { border: 2px solid var(--ink); padding: 12px; display: grid; gap: 8px; }
+#talk p { margin: 0; font-size: 10pt; overflow-wrap: anywhere; white-space: pre-wrap; }
+#talk .small { font-size: 9pt; color: var(--quiet); }
+#talk .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+#reply { max-height: 220px; overflow-y: auto; }
+
+input, select {
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 5px 9px;
+  width: 100%;
+}
+input:disabled { color: var(--quiet); background: #f1ede2; }
+
+/* --- the setup window --- */
+body.setup { margin: 0; background: var(--paper); }
+#setup { padding: 20px 24px 24px; display: grid; gap: 16px; }
+#setup h1 { font-size: 15pt; margin: 0; }
+#setup h2 { font-size: 11pt; margin: 8px 0 0; }
+#setup p { margin: 0; }
+#setup .small { font-size: 9.5pt; color: var(--quiet); }
+#setup .brains { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; }
+#setup .brains label { display: flex; gap: 8px; align-items: baseline; }
+#setup .brains input, #setup .check input { width: auto; }
+#setup .field { display: grid; gap: 4px; }
+#setup .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#setup .check { display: flex; gap: 8px; align-items: center; }
+#setup .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#setup ul { margin: 0; padding-left: 18px; }
+#setup li { overflow-wrap: anywhere; }
+#setup button { padding: 5px 14px; }
+#message { min-height: 1.35em; }
+#message.bad { color: var(--problem); }
+#note { white-space: pre-wrap; }

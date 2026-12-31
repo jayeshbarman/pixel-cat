@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file:; script-src 'self' file:">
+<title>Talk to the cat</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="talk">
+<main id="talk">
+  <input id="entry" type="text" maxlength="2000" autocomplete="off" aria-label="Talk to the cat">
+  <p id="question" hidden></p>
+  <div id="choices" class="choices" hidden>
+    <button class="allow" data-choice="allow">Yes, do it</button>
+    <button data-choice="always">Always allow this</button>
+    <button class="deny" data-choice="deny">No</button>
+  </div>
+  <p id="reply" hidden></p>
+  <p id="brain" class="small" hidden></p>
+  <p id="usage" class="small" hidden></p>
+</main>
+<script src="talk.js"></script>
+</body>
+</html>
