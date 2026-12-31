@@ -1,4 +1,6 @@
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {CatActor} from './cat.js';
@@ -6,14 +8,23 @@ import {CaretTracker} from './caretTracker.js';
 import {PointerDriver} from './pointerDriver.js';
 import {TextZones} from './textZones.js';
 import {AwakeLock} from './awake.js';
+import {AgentLink, UNDELIVERED} from './agentLink.js';
+import {SpeechBubble} from './bubble.js';
 import {PixelCatIndicator, addIndicator} from './indicator.js';
 import {createCat, tick, summonTo, napNow, TICK_MS} from './core/stateMachine.js';
 import {nextAnchor} from './core/anchor.js';
 import {ANIMATIONS} from './core/sprites.js';
+import {
+  createSpeech, say, awaitReply, waiting, stepSpeech, placeBubble,
+  addQuestion, settleQuestion, openQuestion,
+} from './core/speech.js';
 
 const UUID = 'pixel-cat@jayesh';
 const RUNNING = new Set(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'alert']);
 const SPEEDS = {calm: 0.6, normal: 1.0, zoomies: 1.6};
+const WAIT_TICKS = 50;                  // dots for up to 5 s while the agent wakes up
+const BUSY_MAX_US = 150 * 1000 * 1000;  // never look "at work" for longer than this
+const ASK_BELOW = 56;                   // px: where the cat sits to ask, under the pointer
 
 export default class PixelCatExtension extends Extension {
   enable() {
@@ -28,6 +39,15 @@ export default class PixelCatExtension extends Extension {
     this._pointer = new PointerDriver();
     this._zones = new TextZones();
     this._awake = new AwakeLock();
+    this._speech = createSpeech();
+    this._bubble = new SpeechBubble({onChoice: (id, choice) => this._answer(id, choice)});
+    this._thinkingSince = null;
+    this._agent = new AgentLink({
+      onSay: (text, kind) => this._onSay(text, kind),
+      onConfirm: (id, question) => this._onConfirm(id, question),
+      onSettled: id => this._onSettled(id),
+      onChange: () => this._onAgentChange(),
+    });
 
     const sit = ANIMATIONS.sit.frames[0];
     this._indicator = new PixelCatIndicator(this._settings, {
@@ -37,8 +57,18 @@ export default class PixelCatExtension extends Extension {
         summonTo(this._cat, {x, y});
       },
       takeNap: () => napNow(this._cat),
+      talk: text => this._talk(text),
+      newChat: () => this._newChat(),
+      answer: (id, choice) => this._answer(id, choice),
     });
     addIndicator(UUID, this._indicator);
+
+    const bound = Main.wm.addKeybinding('talk-shortcut', this._settings,
+      Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+      Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+      () => this._indicator?.openTalk());
+    if (bound === Meta.KeyBindingAction.NONE)
+      console.warn('[pixel-cat] the talk shortcut is taken by something else');
 
     this._settingsHandler = this._settings.connect('changed', (s, key) => {
       if (key === 'size') this._rebuildActor();
@@ -82,7 +112,103 @@ export default class PixelCatExtension extends Extension {
     } else {
       this._actor?.hide();
       this._pointer?.release();
+      this._bubble?.hide();
+      // A paused cat does nothing: open questions are answered "no".
+      for (const q of this._speech?.questions ?? [])
+        this._agent?.answer(q.id, 'deny');
+      this._speech = createSpeech();
+      this._indicator?.setQuestion(null);
     }
+  }
+
+  _onAgentChange() {
+    const agent = this._agent;
+    if (!agent)
+      return;
+    this._indicator?.setUsage(agent.usage);
+    this._indicator?.setBrain(agent.brain);
+    if (agent.status === 'offline' && this._speech?.questions.length) {
+      this._speech.questions = [];        // its questions left with it
+      this._indicator?.setQuestion(null);
+    }
+  }
+
+  // The agent wants to use a tool and needs a yes or no. The cat comes over
+  // to ask, just below the pointer, and waits.
+  _onConfirm(id, question) {
+    if (!this._settings?.get_boolean('enabled')) {
+      this._agent?.answer(id, 'deny');
+      return;
+    }
+    const first = !openQuestion(this._speech);
+    addQuestion(this._speech, id, question);
+    this._indicator?.setQuestion(openQuestion(this._speech));
+    if (first) {
+      const [x, y] = global.get_pointer();
+      summonTo(this._cat, {x, y: y + ASK_BELOW});
+    }
+  }
+
+  _onSettled(id) {
+    if (!this._speech)
+      return;
+    settleQuestion(this._speech, id);
+    this._indicator?.setQuestion(openQuestion(this._speech));
+  }
+
+  _answer(id, choice) {
+    this._agent?.answer(id, choice);
+    this._onSettled(id);   // take it down now; the agent's Settled follows
+  }
+
+  // The human typed something to the cat. The answer comes back via _onSay.
+  _talk(text) {
+    if (!this._settings.get_boolean('enabled'))
+      return;
+    awaitReply(this._speech, WAIT_TICKS);
+    this._agent?.ask(text, why => this._onSay(UNDELIVERED[why], 'problem'));
+  }
+
+  _newChat() {
+    this._agent?.reset();
+    this._indicator?.setLastReply(null);
+    this._speak('Fresh start! What shall we talk about?', 'reply');
+  }
+
+  _onSay(text, kind) {
+    this._indicator?.setLastReply(text, kind);
+    this._speak(text, kind);
+  }
+
+  // A paused cat stays quiet; its last words are still in the menu.
+  _speak(text, kind) {
+    if (this._settings?.get_boolean('enabled'))
+      say(this._speech, text, kind, TICK_MS);
+  }
+
+  _agentThinking() {
+    if (this._agent?.status !== 'thinking') {
+      this._thinkingSince = null;
+      return false;
+    }
+    const now = GLib.get_monotonic_time();
+    this._thinkingSince ??= now;
+    return now - this._thinkingSince < BUSY_MAX_US;
+  }
+
+  // The bubble follows the cat; it steps aside while the human is typing so
+  // it never sits on their text.
+  _drawBubble(wa, thinking) {
+    const typing = this._cat.typeCooldown > 0 && this._cat.lastInput === 'keyboard';
+    const line = stepSpeech(this._speech, {thinking, paused: typing});
+    if (!line) {
+      this._bubble.hide();
+      return;
+    }
+    const arrived = !(line.kind === 'confirm' && this._cat.wanderTarget);
+    this._bubble.show(line.text, line.kind, line.id ?? null, arrived);
+    const pos = placeBubble(this._cat, this._bubble.size(), wa);
+    this._bubble.setPosition(pos.x, pos.y);
   }
 
   // "Always" holds the lock whenever the cat is on; "playing" only while the
@@ -166,6 +292,7 @@ export default class PixelCatExtension extends Extension {
       this._anchor, typing, caret, this._cat.typeCooldown > 0, wa, this._cat.half);
 
     const wasPlaying = this._cat.playPhase !== null;
+    const thinking = this._agentThinking();
     tick(this._cat, {
       cursor: pointer,
       caret: this._anchor,
@@ -179,6 +306,8 @@ export default class PixelCatExtension extends Extension {
       playAllowed: this._mayPlay(),
       playAfter: Math.round(
         this._settings.get_int('play-idle-delay') * 1000 / TICK_MS),
+      busy: thinking || waiting(this._speech),
+      asking: !!openQuestion(this._speech),
     });
 
     const playing = this._cat.playPhase !== null;
@@ -194,6 +323,7 @@ export default class PixelCatExtension extends Extension {
 
     this._actor.setFrame(this._cat.frame[0], this._cat.frame[1]);
     this._actor.setPosition(this._cat.x, this._cat.y);
+    this._drawBubble(wa, thinking);
   }
 
   disable() {
@@ -205,6 +335,13 @@ export default class PixelCatExtension extends Extension {
       this._settings.disconnect(this._settingsHandler);
       this._settingsHandler = null;
     }
+    Main.wm.removeKeybinding('talk-shortcut');
+    this._agent?.destroy();
+    this._agent = null;
+    this._bubble?.destroy();
+    this._bubble = null;
+    this._speech = null;
+    this._thinkingSince = null;
     this._indicator?.destroy();
     this._indicator = null;
     this._awake?.destroy();

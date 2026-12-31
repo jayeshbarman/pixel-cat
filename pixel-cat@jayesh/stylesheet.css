@@ -1,0 +1,76 @@
+/* The cat's speech bubble: a comic-style box, the same in light and dark. */
+.pixel-cat-bubble {
+  background-color: #fffdf6;
+  border: 2px solid #23201c;
+  border-radius: 12px;
+  padding: 6px 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.pixel-cat-bubble-text {
+  color: #23201c;
+  font-size: 11pt;
+  max-width: 300px;
+}
+
+.pixel-cat-bubble.problem {
+  background-color: #fff3e3;
+  border-color: #b85400;
+}
+
+.pixel-cat-bubble.thinking .pixel-cat-bubble-text {
+  color: #6b655d;
+  font-weight: bold;
+}
+
+/* The talk box at the top of the cat's menu. */
+.pixel-cat-talk-entry {
+  min-width: 280px;
+}
+
+.pixel-cat-last-reply {
+  font-size: 10pt;
+  max-width: 300px;
+}
+
+.pixel-cat-usage {
+  font-size: 9pt;
+  color: #9a9a9a;
+}
+
+/* A question for you: may the cat do this? */
+.pixel-cat-bubble.confirm {
+  border-color: #2462a8;
+}
+
+.pixel-cat-bubble-buttons {
+  spacing: 6px;
+  padding-top: 7px;
+}
+
+.pixel-cat-bubble-button {
+  color: #23201c;
+  background-color: #ffffff;
+  border: 2px solid #23201c;
+  border-radius: 8px;
+  padding: 2px 12px;
+  font-size: 10pt;
+  font-weight: bold;
+}
+
+.pixel-cat-bubble-button.allow {
+  background-color: #dcf2d3;
+}
+
+.pixel-cat-bubble-button.deny {
+  background-color: #f8dbd5;
+}
+
+.pixel-cat-bubble-button:hover {
+  background-color: #efe6cf;
+}
+
+.pixel-cat-brain {
+  font-size: 9pt;
+  color: #9a9a9a;
+}

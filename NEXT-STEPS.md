@@ -1,52 +1,62 @@
-# Next Steps: Verify v3 (cursor play, shy mode, panel menu)
+# Next Steps: Try v4.1 (the cat talks, and asks before it acts)
 
-**Setup is already done** — the extension is installed and enabled, typing
-detection is on, the settings schema is compiled. To load the new version:
-**log out and log back in** (Wayland cannot hot-reload extension code).
+**Already done:** the agent (the cat's thinking part) is installed as a background
+service and running the new version. All automated tests pass, and a headless
+GNOME Shell run covered the talk box, the bubble, the Yes / No buttons, Super+K
+and teardown.
 
-Remove any time: `gnome-extensions disable pixel-cat@jayesh` (or the cat's own
-menu). Debug logs: `journalctl -f /usr/bin/gnome-shell`.
+**Your steps:**
 
-## What's new in v3
+1. **Choose its brain** (once):
 
-- **The cat button** in the top bar, next to network and battery.
-- **Cursor play**: after 2 minutes away it fetches your cursor, carries it to
-  blank space and plays with it, keeping the laptop awake. Stops the moment
-  you touch anything.
-- **Shy mode**: the cat stays ahead of your cursor and bolts if you chase it.
-- The cat and the cursor it drags stay off text fields, editors and terminals.
+   ```bash
+   cd ~/project/pixel-cat/agent
+   npm run brain -- api-key        # an Anthropic API key (asks for it): the clearly allowed choice
+   # or
+   npm run brain -- claude-code    # your Claude Code login: read the note it prints first
+   ```
+
+   It found your Claude Max login, and one accidental test message through it
+   worked ("Mrrp, I'm right here, curled up by your cursor!"). Anthropic's
+   docs, though, point apps built on their SDK to API keys; the README explains.
+2. **Turn the cat back on** if you switched it off: click its top-bar button,
+   then **Cat enabled**.
+3. **Log out and log back in.** Wayland can't reload extension code. (The agent
+   doesn't need this; only the cat's on-screen part does.)
+
+Logs if anything misbehaves: `journalctl --user -u pixel-cat-agent -f` (the agent)
+and `journalctl -f /usr/bin/gnome-shell | grep pixel-cat` (the cat).
 
 ## Test checklist
 
-- [ ] **1. The menu** — click the cat icon in the top bar. Check every item is
-  there: Cat enabled, Behaviour, Play with cursor when idle, Start playing
-  after, Keep screen awake, Avoid text areas, Speed, Size, Come here, Take a
-  nap. Submenu labels should show the current choice (e.g. "Speed: Normal").
-- [ ] **2. The stop switch** — turn *Cat enabled* off: the cat vanishes at
-  once. Turn it back on: it returns.
-- [ ] **3. Size and speed** — set Size → Large and Speed → Zoomies; the cat
-  should visibly grow and get faster straight away.
-- [ ] **4. Cursor play** — leave the laptop completely alone for ~2 minutes
-  (don't touch the mouse or keyboard). The cat should walk to the cursor,
-  pounce, then carry it around blank areas, stopping to paw at it. To test
-  faster, set *Start playing after* → 1 minute.
-- [ ] **5. Letting go** — while it's playing, touch the touchpad or press a
-  key: the cat must release the cursor instantly and leave it exactly where it
-  is. Verify it does not snatch it back.
-- [ ] **6. Keep awake** — with play running, the screen should not blank. Try
-  *Keep screen awake* → Always if you want it held all the time.
-- [ ] **7. Shy mode** — Behaviour → Stay ahead (shy). Move the mouse around:
-  the cat should keep station in front of your pointer. Drive the pointer at
-  it: it should bolt away. Corner it against a screen edge: it should slip
-  along the edge rather than run into it.
-- [ ] **8. Text safety** — open a text editor with a big document and let the
-  cat play; it should never park itself or the cursor on the text. Same in a
-  terminal.
-- [ ] **9. Not while busy** — the cat must not grab the cursor while a
-  fullscreen video is focused, while the Activities overview is open, or on
-  the lock screen.
-- [ ] **10. Clean disable** — turn the extension off in the Extensions app;
-  `journalctl -f /usr/bin/gnome-shell` should show no pixel-cat errors, and
-  re-enabling should bring everything back.
+- [ ] **1. The shortcut** — press **Super+K**. The cat's menu opens with the
+  cursor already in the "Talk to the cat…" box, and a "Brain: …" line shows
+  what you chose.
+- [ ] **2. Talking** — type `hi!` and press Enter. The menu closes, the cat taps
+  its paws with `···` above it, then answers in a speech bubble.
+- [ ] **3. Asking first** — ask "what's the weather in Pune right now?". It
+  searches the web without asking (that's allowed), then answers. Then ask it to
+  read a page, e.g. "what's on example.com?": the cat walks over to your pointer
+  and asks "Open https://example.com…?" with **Yes / Always / No**. Try **No**
+  once (it must accept that), then ask again and say **Yes**.
+- [ ] **4. From the keyboard** — when it asks, press Super+K: the question is at
+  the top of the menu, with "Yes, do it / Always allow this / No".
+- [ ] **5. Honest** — ask "send a message to my mom". With no messaging app
+  connected, it must say it can't, never that it did.
+- [ ] **6. An app** — add one, for example a notes or calendar MCP server:
+  `cd ~/project/pixel-cat/agent && npm run mcp -- add NAME COMMAND...`, then ask
+  the cat to use it. It must ask before each action.
+- [ ] **7. Memory within a chat** — "what did I just ask you?" works; after
+  **Start a new chat** it doesn't.
+- [ ] **8. Out of your way** — while a bubble shows, type in an editor: it hides,
+  and comes back when you stop.
+- [ ] **9. The off switch** — with a question open, turn *Cat enabled* off: the
+  question goes away (answered "no"), and the talk box says "Turn the cat on to
+  talk".
+- [ ] **10. v3 still works** — chase, shy mode, typing paws, cursor play after
+  idling, and the other menu items behave as before.
+
+`npm run brain` shows what it uses now and how to change it (including a custom
+endpoint: `npm run brain -- custom URL MODEL`).
 
 If anything misbehaves, note what you did and what the cat did instead.

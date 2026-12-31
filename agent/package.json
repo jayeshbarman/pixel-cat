@@ -1,0 +1,25 @@
+{
+  "name": "pixel-cat-agent",
+  "private": true,
+  "description": "The cat's thinking part: a small background program that talks to Claude and to the Pixel Cat extension over D-Bus.",
+  "type": "module",
+  "main": "main.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node main.js",
+    "brain": "node cli.js brain",
+    "mcp": "node cli.js mcp",
+    "set-key": "node cli.js brain api-key"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.306",
+    "@anthropic-ai/sdk": "^0.137.0",
+    "dbus-next": "^0.10.2"
+  },
+  "overrides": {
+    "xml2js": "^0.6.2",
+    "usocket": "file:./vendor/no-usocket"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "usocket",
+  "version": "0.3.999",
+  "description": "Stand-in for dbus-next's optional native add-on (only needed to pass file descriptors, which the agent never does). dbus-next falls back to a plain socket when this refuses to load.",
+  "main": "index.js",
+  "private": true
+}

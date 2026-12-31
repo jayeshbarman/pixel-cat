@@ -51,5 +51,9 @@
       <default>2</default>
       <summary>Sprite scale: 1 small, 2 medium, 3 large</summary>
     </key>
+    <key name="talk-shortcut" type="as">
+      <default><![CDATA[['<Super>k']]]></default>
+      <summary>Keyboard shortcut that opens the talk box</summary>
+    </key>
   </schema>
 </schemalist>

@@ -222,6 +222,28 @@ export function tick(cat, inputs) {
     return cat;
   }
 
+  // 2b. The cat's mind is busy with something the human asked (inputs.busy):
+  //     it stays where it is and taps its paws at a steady pace until the
+  //     answer comes back. Or it needs a yes or no (inputs.asking): it
+  //     finishes walking over to the human (summonTo), then sits up with its
+  //     ears alert until it gets one. Typing and play above still win.
+  if (inputs.busy || inputs.asking) {
+    cat.boltTarget = null;
+    resetIdleAnim(cat);
+    cat.idleTicks = 0;
+    if (inputs.asking && cat.wanderTarget) {
+      if (dist(cat, cat.wanderTarget) > SPEED * speed) {
+        runToward(cat, cat.wanderTarget, wa, speed);
+        return cat;
+      }
+      cat.wanderTarget = null;
+    }
+    cat.wanderTarget = null;
+    clampToScreen(cat, wa);
+    setAnim(cat, inputs.asking ? 'alert' : 'work');
+    return cat;
+  }
+
   // 3. Shy mode: keep station ahead of the pointer, bolt if it comes too close.
   if (mode === 'ahead' && cat.lastInput === 'mouse') {
     resetIdleAnim(cat);

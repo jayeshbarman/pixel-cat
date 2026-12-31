@@ -1,7 +1,7 @@
 {
   "uuid": "pixel-cat@jayesh",
   "name": "Pixel Cat",
-  "description": "A classic Neko pixel cat that chases your cursor and runs to where you type.",
+  "description": "A classic Neko pixel cat that chases your cursor, runs to where you type, and chats with you (via its Claude-powered agent).",
   "shell-version": [
     "50"
   ],

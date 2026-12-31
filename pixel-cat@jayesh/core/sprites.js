@@ -12,6 +12,7 @@ export const ANIMATIONS = {
   scratchWallE: {rate: 1, frames: [[2, 2], [2, 3]]},
   scratchWallW: {rate: 1, frames: [[4, 0], [4, 1]]},
   pawTap:       {rate: 1, frames: [[5, 0], [6, 0]]},
+  work:         {rate: 3, frames: [[5, 0], [6, 0]]},  // steady paw taps: "on it"
   yawn:         {rate: 1, frames: [[3, 2]]},
   sleep:        {rate: 4, frames: [[2, 0], [2, 1]]},
   N:            {rate: 1, frames: [[1, 2], [1, 3]]},

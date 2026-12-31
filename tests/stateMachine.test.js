@@ -353,3 +353,52 @@ test('menu actions: come here, and take a nap', () => {
   tick(cat, baseInputs());
   assert.ok(['yawn', 'sleep'].includes(cat.state), `dozing off (${cat.state})`);
 });
+
+test('while its mind is busy the cat stays put and taps its paws', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  const busy = baseInputs({busy: true, cursor: {x: 900, y: 900}});
+  const frames = new Set();
+  for (let i = 0; i < 12; i++) {
+    tick(cat, busy);
+    assert.equal(cat.state, 'work', `tick ${i}`);
+    frames.add(String(cat.frame));
+  }
+  assert.equal(frames.size, 2, 'both paws take turns');
+  assert.equal(cat.x, 500, 'does not chase while working');
+  assert.equal(cat.y, 500);
+});
+
+test('typing still wins over a busy mind', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  const typing = baseInputs({busy: true, typing: true, caret: {x: 100, y: 100}});
+  for (let i = 0; i < 60; i++) tick(cat, typing);
+  assert.equal(cat.state, 'pawTap');
+  assert.equal(Math.round(cat.x), 100);
+});
+
+test('when the answer arrives the cat goes back to normal life', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  for (let i = 0; i < 5; i++) tick(cat, baseInputs({busy: true}));
+  tick(cat, baseInputs({busy: false}));
+  assert.equal(cat.state, 'sit');
+});
+
+test('asking: the cat walks over to the human, then sits up alert', () => {
+  const cat = createCat(WA);
+  tick(cat, baseInputs());
+  summonTo(cat, {x: 200, y: 500});
+  const asking = baseInputs({asking: true, busy: true});
+  let ticks = 0;
+  while (cat.wanderTarget && ticks++ < 100) tick(cat, asking);
+  assert.ok(Math.abs(cat.x - 200) <= 16, `arrived (x=${cat.x})`);
+  for (let i = 0; i < 5; i++) {
+    tick(cat, asking);
+    assert.equal(cat.state, 'alert', 'ears up, waiting for an answer');
+  }
+  const x = cat.x;
+  tick(cat, baseInputs({asking: true, cursor: {x: 900, y: 900}}));
+  assert.equal(cat.x, x, 'does not chase the pointer while asking');
+});
